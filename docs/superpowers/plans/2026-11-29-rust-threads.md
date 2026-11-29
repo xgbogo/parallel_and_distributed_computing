@@ -156,30 +156,32 @@ pub fn gradient_step_threaded(instance: &Instance, factors: &mut Factors, thread
     let r_snapshot = factors.r.clone();
 
     std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(threads);
-        for thread in 0..threads {
-            let start = thread * chunk;
-            let end = ((thread + 1) * chunk).min(nnz);
-            let delta = &delta;
-            let user_index = &instance.user_index;
-            let item_index = &instance.item_index;
-            let l_snapshot = &l_snapshot;
-            let r_snapshot = &r_snapshot;
-            let dl = &mut partial_l[thread];
-            let dr = &mut partial_r[thread];
-            handles.push(scope.spawn(move || {
-                for index in start..end {
-                    let user = user_index[index] as usize;
-                    let item = item_index[index] as usize;
-                    for feature in 0..features {
-                        dl[user * features + feature] +=
-                            alpha * (2.0 * delta[index] * r_snapshot[feature * items + item]);
-                        dr[feature * items + item] +=
-                            alpha * (2.0 * delta[index] * l_snapshot[user * features + feature]);
+        let handles: Vec<_> = partial_l
+            .iter_mut()
+            .zip(partial_r.iter_mut())
+            .enumerate()
+            .map(|(thread, (dl, dr))| {
+                let start = thread * chunk;
+                let end = ((thread + 1) * chunk).min(nnz);
+                let delta = &delta;
+                let user_index = &instance.user_index;
+                let item_index = &instance.item_index;
+                let l_snapshot = &l_snapshot;
+                let r_snapshot = &r_snapshot;
+                scope.spawn(move || {
+                    for index in start..end {
+                        let user = user_index[index] as usize;
+                        let item = item_index[index] as usize;
+                        for feature in 0..features {
+                            dl[user * features + feature] +=
+                                alpha * (2.0 * delta[index] * r_snapshot[feature * items + item]);
+                            dr[feature * items + item] +=
+                                alpha * (2.0 * delta[index] * l_snapshot[user * features + feature]);
+                        }
                     }
-                }
-            }));
-        }
+                })
+            })
+            .collect();
         for handle in handles {
             handle.join().expect("gradient chunk");
         }
@@ -196,7 +198,7 @@ pub fn gradient_step_threaded(instance: &Instance, factors: &mut Factors, thread
 }
 ```
 
-The mutable partials are disjoint because each `thread` index is unique. Split the vectors before the scope if the borrow checker rejects the simultaneous `&mut partial_l[thread]` borrows: take `partial_l` by `into_iter` of per-thread vectors, spawn with owned vectors, and return them through the join handle.
+`zip` of the two `iter_mut()` adapters is what lets `thread::scope` accept the two mutable partials. Indexing `partial_l[thread]` inside the loop does not compile: the handle stores the mutable borrow for the whole scope, so the next iteration cannot borrow the vector again.
 
 - [ ] **Step 4: Run the test to verify it passes**
 

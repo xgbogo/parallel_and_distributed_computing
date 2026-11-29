@@ -20,8 +20,7 @@ if(MPIEXEC_EXECUTABLE)
     execute_process(
             COMMAND "${MPIEXEC_EXECUTABLE}" --version
             OUTPUT_VARIABLE _mpi_ver ERROR_VARIABLE _mpi_ver)
-    string(TOLOWER "${_mpi_ver}" _mpi_ver_lc)
-    if(_mpi_ver_lc MATCHES "open mpi" OR _mpi_ver_lc MATCHES "openrte" OR _mpi_ver_lc MATCHES "prte")
+    if(_mpi_ver MATCHES "Open MPI" OR _mpi_ver MATCHES "OpenRTE")
         set(OVERSUB "--oversubscribe")
     endif()
 endif()
