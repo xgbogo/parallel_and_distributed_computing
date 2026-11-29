@@ -150,6 +150,14 @@ name = "mf-core"
 version = "0.1.0"
 
 [[package]]
+name = "mf-hybrid"
+version = "0.1.0"
+dependencies = [
+ "mf-core",
+ "mpi",
+]
+
+[[package]]
 name = "mf-mpi"
 version = "0.1.0"
 dependencies = [
