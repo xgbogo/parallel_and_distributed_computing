@@ -49,7 +49,7 @@ A non-zero `(u, i)` is owned by rank `block_owner(u) * Pc + block_owner(i)`. Ins
 6. The parser accepts the same tokens as the serial C++ reader and applies the serial line-count rule to every variant: the number of entry lines must equal the declared count. A duplicate coordinate keeps every occurrence (each one contributes a gradient term) and uses the last value written for that coordinate as the residual target, which is what `A[u, i]` holds in `cpp/serial/src/updateLR.cpp`. The seven files in `instances/` have no duplicate coordinates and no extra entry lines. On those files the C++ MPI reader, which keeps each occurrence's own value and ignores trailing lines, sees the same entries.
 7. No solver allocates a dense users-by-items prediction matrix except as a single user's row (serial and threads) or as the rank's own block `u_local * i_local` (MPI and hybrid). That block is the `U·I/P` term already documented in `cpp/mpi/README.md`.
 8. Workspace edition is 2021. The minimum compiler is 1.78, which is the MSRV of `mpi` 0.8.2. Release builds use `opt-level = 3`, thin LTO, and one codegen unit.
-9. The committed files `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, and `compare/plots/{time,speedup}.{bar,line}.png` stay the C++ measurement at commit `54b0739` on the 10-core macOS host. A Rust-versus-C++ ratio is computed only from two series measured in one run on one machine. That run writes C++ timings to `compare/data/same-host/cpp/`, Rust timings to `compare/data/same-host/rust/`, and `compare/data/same-host/paired.csv` with `rustOverCpp` equal to Rust seconds divided by C++ seconds. Rust speedup plots, each Rust variant against Rust serial, go to `compare/plots/rust/`. The overlaid times and the ratio go to `compare/plots/same-host/`. Those new files are not compared with the macOS CSVs.
+9. C++ comparison lives in `cpp/compare/`: its scripts, the committed macOS CSVs, and the committed macOS plots. Rust comparison lives in `rust/compare/`: its scripts, its CSVs, and its speedup plots against Rust serial. The repository-root `compare/` directory compares the two languages. It runs both benchmarks in one invocation, writes a fresh C++ series to `compare/data/cpp/`, writes the Rust series to `rust/compare/data/`, and writes `compare/data/paired.csv` with `rustOverCpp` equal to Rust seconds divided by C++ seconds. The overlay and the ratio are `compare/plots/time.line.png` and `compare/plots/ratio.line.png`. That run does not modify `cpp/compare/data` or `cpp/compare/plots`.
 10. Course reports under `cpp/serial/report`, `cpp/omp/report`, `cpp/mpi/report`, and `cpp/mpi-hybrid/report` stay. They are the write-ups of the algorithm and the original C++ measurements. The root README keeps the C++ build and adds the Rust build and the same-host measurement command.
 
 ## Approaches considered
@@ -69,6 +69,7 @@ cpp/
   omp/
   mpi/
   mpi-hybrid/
+  compare/                    C++ benchmark scripts, macOS CSVs, macOS plots
 rust/
   Cargo.toml                  workspace, release profile
   rust-toolchain.toml         channel = stable
@@ -97,6 +98,8 @@ rust/
     src/main.rs               the MPI driver plus the threaded local partial
     README.md
     tests/instances.rs
+  compare/                    Rust scripts, CSVs, and speedup plots
+compare/                      cpp versus rust from one same-host run
 ```
 
 `mf-core/src/grid.rs` is added by the MPI plan, not by the serial plan. The serial plan does not need it. The MPI and hybrid drivers stay in one `main.rs` so the rsmpi communicator values stay in one function. Split a driver only if that file passes 400 lines, and move whole functions without changing them.
@@ -145,9 +148,9 @@ For a `Pr` by `Pc` grid the rank holds:
 
 ## Beside the C++ solvers
 
-After all four binaries match the instance files, CI gains a Rust job and keeps the C++ matrix. A new workflow builds both toolchains and runs `compare/scripts/measure_same_host.py`. That script calls the existing `benchmark.py` twice, once per toolchain, with `OUT_DIR` pointed at the same-host directories and `TOOLCHAIN` set to `c++` or `rust`. It does not change `benchmark.py`'s default output directory, which remains `compare/data`.
+After all four binaries match the instance files, CI gains a Rust job and keeps the C++ matrix. `cpp/compare/` is the moved C++ benchmark. `rust/compare/` is the Rust benchmark. `compare/scripts/measure_same_host.py` runs `cpp/compare/scripts/benchmark.py` with `OUT_DIR=compare/data/cpp` and `rust/compare/scripts/benchmark.py` with `OUT_DIR=rust/compare/data`, then writes `compare/data/paired.csv`. It does not change either script's default output directory.
 
-The same-host run uses `benchmark.py`'s defaults: the three large instances, three repetitions reduced to the minimum, worker counts capped at the machine's core count, and two threads per rank for hybrid. Both sides are checked against `instances/*.out`. A non-zero mismatch fails the run. `compare/scripts/graphs.R` reads `DATA_DIR` and `PLOTS_DIR` when those variables are set, and otherwise keeps writing the C++ plots from `compare/data`. `compare/scripts/graphs_compare.R` draws the overlay and the ratio from `paired.csv`.
+The same-host run uses each benchmark script's instance list, three repetitions reduced to the minimum, worker counts capped at the machine's core count, and two threads per rank for hybrid. Both sides are checked against `instances/*.out`. A non-zero mismatch fails the run. `rust/compare/scripts/graphs.R` writes the Rust speedup plots into `rust/compare/plots/`. `compare/scripts/graphs_compare.R` draws the overlay and the ratio from `paired.csv` into `compare/plots/`.
 
 No plan deletes a C++ source, a CMake test, a course report, or a committed macOS plot.
 

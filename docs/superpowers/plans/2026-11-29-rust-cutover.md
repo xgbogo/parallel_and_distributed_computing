@@ -2,17 +2,17 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Keep the C++ solvers, tests, and macOS plots, and add a Rust CI job, Rust speedup plots, and a same-host comparison of Rust and C++ wall-clock time.
+**Goal:** Keep the C++ solvers, tests, and macOS plots, and add `rust/compare`, a repository-root `compare/` for C++ versus Rust, and a Rust CI job.
 
-**Architecture:** `benchmark.py` keeps writing the C++ dataset to `compare/data` unless `OUT_DIR` is set. `measure_same_host.py` runs it twice, once for each toolchain, then writes `paired.csv`. `graphs.R` honours `DATA_DIR` and `PLOTS_DIR`. A second workflow builds both toolchains and publishes only the new files. The design is `docs/superpowers/specs/2026-11-29-rust-rewrite-design.md`.
+**Architecture:** `cpp/compare/scripts/benchmark.py` writes the C++ dataset to `cpp/compare/data` unless `OUT_DIR` is set. `rust/compare/scripts/benchmark.py` writes the Rust dataset to `rust/compare/data` unless `OUT_DIR` is set. `compare/scripts/measure_same_host.py` runs the C++ script into `compare/data/cpp` and the Rust script into `rust/compare/data`, then writes `compare/data/paired.csv`. Each `graphs.R` reads `../data` and writes `../plots` beside itself. `compare/scripts/graphs_compare.R` draws the ratio. The design is `docs/superpowers/specs/2026-11-29-rust-rewrite-design.md`.
 
 **Tech Stack:** Python 3, R with ggplot2, GitHub Actions, the existing `benchmark.py` timing loop.
 
 ## Global Constraints
 
 - Do not delete C++ sources, CMake tests, C++ CI jobs, course reports, or the committed macOS plots.
-- Do not modify `compare/data/comparison.serial.csv`, `compare/data/comparison.omp.csv`, `compare/data/comparison.mpi.csv`, `compare/data/comparison.hybrid.csv`, `compare/data/benchmark-config.json`, or `compare/plots/time.bar.png`, `compare/plots/time.line.png`, `compare/plots/speedup.bar.png`, `compare/plots/speedup.line.png`.
-- `.github/workflows/benchmark.yml` keeps regenerating only the C++ dataset. Its compile lines use `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`, which Task 0 of the serial plan already set.
+- Do not modify `cpp/compare/data/comparison.serial.csv`, `cpp/compare/data/comparison.omp.csv`, `cpp/compare/data/comparison.mpi.csv`, `cpp/compare/data/comparison.hybrid.csv`, `cpp/compare/data/benchmark-config.json`, or `cpp/compare/plots/time.bar.png`, `cpp/compare/plots/time.line.png`, `cpp/compare/plots/speedup.bar.png`, `cpp/compare/plots/speedup.line.png`.
+- `.github/workflows/benchmark.yml` keeps regenerating only the C++ dataset under `cpp/compare`. Its compile lines use `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`, which Task 0 of the serial plan already set.
 - `rustOverCpp` is Rust seconds divided by C++ seconds, from one same-host run.
 - The same-host measurement uses `benchmark.py` defaults: instances `inst1000-1000-100-2-30`, `inst500-500-20-2-100`, and `inst200-10000-50-100-300`; three repetitions reduced to the minimum; worker counts capped at the core count; two hybrid threads per rank.
 - Both toolchains are checked against `instances/*.out`. A mismatch fails the measurement.
@@ -22,7 +22,8 @@
 ### Task 1: Same-host measurement script
 
 **Files:**
-- Modify: `compare/scripts/benchmark.py` (`write_config` only)
+- Modify: `cpp/compare/scripts/benchmark.py` (`write_config` only; `ROOT`, `OUTDIR`, and the binary defaults are already set by Task 0)
+- Create: `rust/compare/scripts/benchmark.py`
 - Create: `compare/scripts/measure_same_host.py`
 - Test: `compare/scripts/test_measure_same_host.py`
 
@@ -31,7 +32,7 @@
 - Produces:
   - `write_config` adds `toolchain` (`c++` by default, or `rust` when `TOOLCHAIN=rust`) and leaves the default variant strings unchanged
   - `pair_directories(cpp_dir, rust_dir, out_csv)` writes `paired.csv`
-  - `main()` runs `benchmark.py` into `compare/data/same-host/cpp` and `compare/data/same-host/rust`, then writes `compare/data/same-host/paired.csv`
+  - `main()` runs `cpp/compare/scripts/benchmark.py` into `compare/data/cpp` and `rust/compare/scripts/benchmark.py` into `rust/compare/data`, then writes `compare/data/paired.csv`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -49,8 +50,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def load(name):
-    path = os.path.join(HERE, name + ".py")
-    spec = importlib.util.spec_from_file_location(name + "_under_test", path)
+    return load_path(os.path.join(HERE, name + ".py"))
+
+
+def load_path(path):
+    spec = importlib.util.spec_from_file_location("under_test_" + os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path)))), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -79,15 +83,29 @@ def write_side(directory, loops, threads, hybrid_threads):
 
 
 class MeasureSameHostTest(unittest.TestCase):
-    def test_default_output_dir_stays_the_published_cpp_dataset(self):
+    def test_default_output_dirs_stay_beside_each_script(self):
         os.environ.pop("OUT_DIR", None)
         os.environ.pop("TOOLCHAIN", None)
-        bench = load("benchmark")
-        self.assertEqual(bench.OUTDIR, os.path.join(bench.ROOT, "compare", "data"))
-        self.assertEqual(bench.env("TOOLCHAIN", "c++"), "c++")
+        root = os.path.abspath(os.path.join(HERE, "..", ".."))
+        cpp = load_path(os.path.join(root, "cpp", "compare", "scripts", "benchmark.py"))
+        rust = load_path(os.path.join(root, "rust", "compare", "scripts", "benchmark.py"))
+        self.assertEqual(cpp.OUTDIR, os.path.join(root, "cpp", "compare", "data"))
+        self.assertEqual(rust.OUTDIR, os.path.join(root, "rust", "compare", "data"))
+        rust_dir = tempfile.mkdtemp()
+        old = rust.OUTDIR
+        try:
+            rust.OUTDIR = rust_dir
+            rust.write_config(0)
+            with open(os.path.join(rust_dir, "benchmark-config.json")) as handle:
+                written = json.load(handle)
+        finally:
+            rust.OUTDIR = old
+        self.assertEqual(written["toolchain"], "rust")
+        self.assertEqual(written["variants"]["serial"], "Rust mf-serial, one thread")
 
     def test_toolchain_label_defaults_to_cpp_and_can_name_rust(self):
-        bench = load("benchmark")
+        root = os.path.abspath(os.path.join(HERE, "..", ".."))
+        bench = load_path(os.path.join(root, "cpp", "compare", "scripts", "benchmark.py"))
         os.environ.pop("TOOLCHAIN", None)
         cpp_dir = tempfile.mkdtemp()
         rust_dir = tempfile.mkdtemp()
@@ -212,11 +230,11 @@ if __name__ == "__main__":
 
 Run: `python3 compare/scripts/test_measure_same_host.py`
 
-Expected: FAIL. `measure_same_host` does not exist, and `benchmark.write_config` does not yet write `toolchain`.
+Expected: FAIL. `rust/compare/scripts/benchmark.py` does not exist yet, and `write_config` does not yet write `toolchain`.
 
 - [ ] **Step 3: Record the toolchain and pair the two series**
 
-In `compare/scripts/benchmark.py`, inside `write_config`, immediately before `cfg = {`, insert:
+In `cpp/compare/scripts/benchmark.py`, inside `write_config`, immediately before `cfg = {`, insert:
 
 ```python
     toolchain = env("TOOLCHAIN", "c++")
@@ -245,7 +263,9 @@ Replace the `"variants": { ... }` entry in `cfg` with:
         "variants": variants,
 ```
 
-Leave `OUTDIR`'s default as `os.path.join(ROOT, "compare", "data")`.
+Leave each script's default `OUTDIR` as the `data` directory beside that script: `cpp/compare/data` and `rust/compare/data`.
+
+Create `rust/compare/scripts/benchmark.py` by copying `cpp/compare/scripts/benchmark.py`. In the copy, change the `TOOLCHAIN` default from `"c++"` to `"rust"`, and change the four default binary paths to `os.path.join(ROOT, "rust", "target", "release", "mf-serial")`, `os.path.join(ROOT, "rust", "target", "release", "mf-threads")`, `os.path.join(ROOT, "rust", "target", "release", "mf-mpi")`, and `os.path.join(ROOT, "rust", "target", "release", "mf-hybrid")`. `ROOT` stays three directories above the script, and `OUTDIR` stays `os.path.join(os.path.dirname(__file__), "..", "data")`.
 
 Create `compare/scripts/measure_same_host.py`:
 
@@ -257,20 +277,20 @@ import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-BENCH = os.path.join(ROOT, "compare", "scripts", "benchmark.py")
-SAME = os.path.join(ROOT, "compare", "data", "same-host")
-CPP = os.path.join(SAME, "cpp")
-RUST = os.path.join(SAME, "rust")
-PAIRED = os.path.join(SAME, "paired.csv")
+CPP_BENCH = os.path.join(ROOT, "cpp", "compare", "scripts", "benchmark.py")
+RUST_BENCH = os.path.join(ROOT, "rust", "compare", "scripts", "benchmark.py")
+CPP_OUT = os.path.join(ROOT, "compare", "data", "cpp")
+RUST_OUT = os.path.join(ROOT, "rust", "compare", "data")
+PAIRED = os.path.join(ROOT, "compare", "data", "paired.csv")
 PROGRAMS = ("serial", "omp", "mpi", "hybrid")
 
 
-def run_benchmark(out_dir, bins, toolchain):
+def run_benchmark(script, out_dir, bins, toolchain):
     env = dict(os.environ)
     env["OUT_DIR"] = out_dir
     env["TOOLCHAIN"] = toolchain
     env.update(bins)
-    subprocess.check_call([sys.executable, BENCH], env=env, cwd=ROOT)
+    subprocess.check_call([sys.executable, script], env=env, cwd=ROOT)
 
 
 def total(row):
@@ -389,9 +409,9 @@ def main():
             "RUST_HYBRID_BIN", os.path.join(ROOT, "rust", "target", "release", "mf-hybrid")
         ),
     }
-    run_benchmark(CPP, cpp_bins, "c++")
-    run_benchmark(RUST, rust_bins, "rust")
-    pair_directories(CPP, RUST, PAIRED)
+    run_benchmark(CPP_BENCH, CPP_OUT, cpp_bins, "c++")
+    run_benchmark(RUST_BENCH, RUST_OUT, rust_bins, "rust")
+    pair_directories(CPP_OUT, RUST_OUT, PAIRED)
     print("wrote %s" % PAIRED)
 
 
@@ -408,7 +428,7 @@ Expected: `OK` and 5 tests.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add compare/scripts/benchmark.py compare/scripts/measure_same_host.py compare/scripts/test_measure_same_host.py
+git add cpp/compare/scripts/benchmark.py rust/compare/scripts/benchmark.py compare/scripts/measure_same_host.py compare/scripts/test_measure_same_host.py
 git commit -m "test: pair same-host C++ and Rust timings"
 ```
 
@@ -417,17 +437,17 @@ git commit -m "test: pair same-host C++ and Rust timings"
 ### Task 2: Rust plots and the comparison plots
 
 **Files:**
-- Modify: `compare/scripts/graphs.R` (the `dataDir` and `plotsDir` assignments only)
+- Modify: `cpp/compare/scripts/graphs.R` and `rust/compare/scripts/graphs.R` (the `dataDir` and `plotsDir` assignments only; create the Rust file by copying the C++ file first)
 - Create: `compare/scripts/graphs_compare.R`
 - Test: a fixture run of `graphs_compare.R` and a fixture run of `graphs.R`
 
 **Interfaces:**
 - Consumes: `paired.csv` columns from Task 1, and `comparison.*.csv` plus `benchmark-config.json` in a data directory
-- Produces: `compare/plots/rust/{time,speedup}.{bar,line}.png` when `DATA_DIR` and `PLOTS_DIR` point at the Rust series, and `compare/plots/same-host/time.line.png` plus `compare/plots/same-host/ratio.line.png` from the default paired path
+- Produces: `rust/compare/plots/{time,speedup}.{bar,line}.png` when `DATA_DIR` and `PLOTS_DIR` point at the Rust series, and `compare/plots/time.line.png` plus `compare/plots/ratio.line.png` from the default paired path
 
 - [ ] **Step 1: Write the plot scripts**
 
-In `compare/scripts/graphs.R`, replace
+Copy `cpp/compare/scripts/graphs.R` to `rust/compare/scripts/graphs.R`. In both files, replace
 
 ```r
 dataDir  <- normalizePath(file.path(scriptDir, "..", "data"))
@@ -453,8 +473,8 @@ fileArg <- sub("^--file=", "", args[grep("^--file=", args)])
 scriptDir <- if (length(fileArg) > 0) dirname(normalizePath(fileArg)) else getwd()
 pairedEnv <- Sys.getenv("PAIRED_CSV", unset = "")
 plotsEnv <- Sys.getenv("PLOTS_DIR", unset = "")
-pairedPath <- if (!nzchar(pairedEnv)) file.path(scriptDir, "..", "data", "same-host", "paired.csv") else pairedEnv
-plotsDir <- if (!nzchar(plotsEnv)) file.path(scriptDir, "..", "plots", "same-host") else plotsEnv
+pairedPath <- if (!nzchar(pairedEnv)) file.path(scriptDir, "..", "data", "paired.csv") else pairedEnv
+plotsDir <- if (!nzchar(plotsEnv)) file.path(scriptDir, "..", "plots") else plotsEnv
 dir.create(plotsDir, showWarnings = FALSE, recursive = TRUE)
 
 df <- read.csv(pairedPath, header = TRUE, strip.white = TRUE)
@@ -500,7 +520,7 @@ for program in serial omp mpi hybrid; do
   printf '%s\n../instances/inst0.in,1,0,3,5,2,7,1,0,0,2,0,2\n' "$header" > "$tmp/rust-data/comparison.$program.csv"
 done
 printf '%s\n' '{"hybridThreadsPerRank": 2}' > "$tmp/rust-data/benchmark-config.json"
-DATA_DIR="$tmp/rust-data" PLOTS_DIR="$tmp/rust-plots" Rscript compare/scripts/graphs.R
+DATA_DIR="$tmp/rust-data" PLOTS_DIR="$tmp/rust-plots" Rscript rust/compare/scripts/graphs.R
 test -s "$tmp/rust-plots/time.line.png"
 test -s "$tmp/rust-plots/speedup.line.png"
 cat > "$tmp/paired.csv" << 'EOF'
@@ -510,7 +530,7 @@ EOF
 PAIRED_CSV="$tmp/paired.csv" PLOTS_DIR="$tmp/ratio-plots" Rscript compare/scripts/graphs_compare.R
 test -s "$tmp/ratio-plots/time.line.png"
 test -s "$tmp/ratio-plots/ratio.line.png"
-git diff --exit-code -- compare/data/comparison.serial.csv compare/data/comparison.omp.csv compare/data/comparison.mpi.csv compare/data/comparison.hybrid.csv compare/data/benchmark-config.json compare/plots/time.bar.png compare/plots/time.line.png compare/plots/speedup.bar.png compare/plots/speedup.line.png
+git diff --exit-code -- cpp/compare/data/comparison.serial.csv cpp/compare/data/comparison.omp.csv cpp/compare/data/comparison.mpi.csv cpp/compare/data/comparison.hybrid.csv cpp/compare/data/benchmark-config.json cpp/compare/plots/time.bar.png cpp/compare/plots/time.line.png cpp/compare/plots/speedup.bar.png cpp/compare/plots/speedup.line.png
 ```
 
 Expected: both scripts print `Wrote plots to` the temp directory, the four checked PNG files are non-empty, and `git diff` exits 0. If `git diff` is not empty, `graphs.R` ignored `PLOTS_DIR` and rewrote the macOS plots: restore those paths with `git checkout --` and fix the assignment before continuing.
@@ -518,7 +538,7 @@ Expected: both scripts print `Wrote plots to` the temp directory, the four check
 - [ ] **Step 3: Commit**
 
 ```bash
-git add compare/scripts/graphs.R compare/scripts/graphs_compare.R
+git add rust/compare/scripts/graphs.R cpp/compare/scripts/graphs.R compare/scripts/graphs_compare.R
 git commit -m "test: plot Rust speedup and the same-host ratio"
 ```
 
@@ -533,7 +553,7 @@ git commit -m "test: plot Rust speedup and the same-host ratio"
 
 **Interfaces:**
 - Consumes: the four Rust binaries and the two plot scripts
-- Produces: a `rust` job on the existing tests workflow, and a manual workflow that writes only `compare/data/same-host/`, `compare/plots/rust/`, and `compare/plots/same-host/`
+- Produces: a `rust` job on the existing tests workflow, and a manual workflow that writes `compare/data/cpp/`, `compare/data/paired.csv`, `rust/compare/data/`, `rust/compare/plots/`, and `compare/plots/`
 
 - [ ] **Step 1: Append the Rust test job**
 
@@ -616,8 +636,8 @@ jobs:
       - name: Plot Rust and the comparison
         if: always()
         run: |
-          DATA_DIR=compare/data/same-host/rust PLOTS_DIR=compare/plots/rust \
-            Rscript compare/scripts/graphs.R
+          DATA_DIR=rust/compare/data PLOTS_DIR=rust/compare/plots \
+            Rscript rust/compare/scripts/graphs.R
           Rscript compare/scripts/graphs_compare.R
 
       - name: Upload results
@@ -626,16 +646,18 @@ jobs:
         with:
           name: same-host-benchmark
           path: |
-            compare/data/same-host/**
-            compare/plots/rust/**
-            compare/plots/same-host/**
+            compare/data/cpp/**
+            compare/data/paired.csv
+            rust/compare/data/**
+            rust/compare/plots/**
+            compare/plots/**
 
       - name: Commit same-host results
         if: ${{ github.event.inputs.commit == 'true' }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add compare/data/same-host compare/plots/rust compare/plots/same-host
+          git add compare/data rust/compare/data rust/compare/plots compare/plots
           if git diff --cached --quiet; then
             echo "No same-host benchmark changes to commit."
           else
@@ -683,7 +705,7 @@ OMP_NUM_THREADS=2 mpirun --bind-to none -np 2 ./rust/target/release/mf-hybrid in
 
 `cargo test --manifest-path rust/Cargo.toml --workspace --release` is the Rust check. The MPI crates need a system MPI, `libclang`, and `pkg-config`.
 
-Rust timings and the same-host comparison against C++ come from one run of `compare/scripts/measure_same_host.py` after both toolchains are built. That script writes `compare/data/same-host/` and does not modify `compare/data/comparison.*.csv` or `compare/data/benchmark-config.json`. Rust speedup plots are written to `compare/plots/rust/` by `DATA_DIR=compare/data/same-host/rust PLOTS_DIR=compare/plots/rust Rscript compare/scripts/graphs.R`. The overlay and the Rust-time-over-C++-time plot are written to `compare/plots/same-host/` by `Rscript compare/scripts/graphs_compare.R`. The plots already in `compare/plots/` stay the C++ measurement at commit `54b0739`.
+Rust timings are `rust/compare/data`, written by `rust/compare/scripts/benchmark.py`. The C++ timings already in `cpp/compare/data` and the plots in `cpp/compare/plots` stay the measurement at commit `54b0739`. A same-host comparison of the two toolchains is one run of `compare/scripts/measure_same_host.py` after both are built. That script writes a fresh C++ series to `compare/data/cpp`, the Rust series to `rust/compare/data`, and `compare/data/paired.csv`. It does not modify `cpp/compare/data`. Rust speedup plots are `Rscript rust/compare/scripts/graphs.R`, which writes `rust/compare/plots`. The overlay and the Rust-time-over-C++-time plot are `Rscript compare/scripts/graphs_compare.R`, which writes `compare/plots`.
 ```
 
 - [ ] **Step 2: Record that Rust ships beside C++**
@@ -705,6 +727,11 @@ The repository SHALL keep the C++ solver sources, their tests, and the committed
 - **WHEN** the Rust CI job runs
 - **THEN** it tests the workspace under `rust/` and does not compile the C++ solvers
 
+#### Scenario: Three compare trees
+
+- **WHEN** the repository layout is inspected
+- **THEN** `cpp/compare` holds the C++ benchmark and the committed macOS measurement, `rust/compare` holds the Rust benchmark and its speedup plots, and `compare/` holds only the same-host C++ versus Rust comparison
+
 #### Scenario: Shared code is not a variant crate
 
 - **WHEN** one of `mf-serial`, `mf-threads`, `mf-mpi`, or `mf-hybrid` is removed from the workspace
@@ -723,13 +750,13 @@ git commit -m "docs: describe the Rust solvers beside the C++ build"
 ### Task 5: Produce the Rust plots and the comparison
 
 **Files:**
-- Create: `compare/data/same-host/cpp/comparison.{serial,omp,mpi,hybrid}.csv`
-- Create: `compare/data/same-host/cpp/benchmark-config.json`
-- Create: `compare/data/same-host/rust/comparison.{serial,omp,mpi,hybrid}.csv`
-- Create: `compare/data/same-host/rust/benchmark-config.json`
-- Create: `compare/data/same-host/paired.csv`
-- Create: `compare/plots/rust/time.bar.png`, `compare/plots/rust/time.line.png`, `compare/plots/rust/speedup.bar.png`, `compare/plots/rust/speedup.line.png`
-- Create: `compare/plots/same-host/time.line.png`, `compare/plots/same-host/ratio.line.png`
+- Create: `compare/data/cpp/comparison.{serial,omp,mpi,hybrid}.csv`
+- Create: `compare/data/cpp/benchmark-config.json`
+- Create: `rust/compare/data/comparison.{serial,omp,mpi,hybrid}.csv`
+- Create: `rust/compare/data/benchmark-config.json`
+- Create: `compare/data/paired.csv`
+- Create: `rust/compare/plots/time.bar.png`, `rust/compare/plots/time.line.png`, `rust/compare/plots/speedup.bar.png`, `rust/compare/plots/speedup.line.png`
+- Create: `compare/plots/time.line.png`, `compare/plots/ratio.line.png`
 
 **Interfaces:**
 - Consumes: release binaries from plans 1–4 and the C++ binaries built by the commands below
@@ -754,26 +781,26 @@ Working directory: the repository root.
 
 ```bash
 python3 compare/scripts/measure_same_host.py
-DATA_DIR=compare/data/same-host/rust PLOTS_DIR=compare/plots/rust Rscript compare/scripts/graphs.R
+Rscript rust/compare/scripts/graphs.R
 Rscript compare/scripts/graphs_compare.R
 ```
 
-Expected: `measure_same_host.py` prints `all runs reproduced their reference output` twice (once from each `benchmark.py` invocation) and then `wrote compare/data/same-host/paired.csv`. Every `resultsAreCorrect` value in the twelve CSVs is `0`. Every `rustOverCpp` value is a number. `compare/data/same-host/cpp/benchmark-config.json` has `"toolchain": "c++"`. `compare/data/same-host/rust/benchmark-config.json` has `"toolchain": "rust"`. The four Rust PNGs and the two comparison PNGs exist and are non-empty. `graphs.R` for the Rust series prints `Wrote plots to` a path ending in `compare/plots/rust`.
+Expected: `measure_same_host.py` prints `all runs reproduced their reference output` twice (once from each `benchmark.py` invocation) and then `wrote compare/data/paired.csv`. Every `resultsAreCorrect` value in the eight comparison CSVs is `0`. Every `rustOverCpp` value is a number. `compare/data/cpp/benchmark-config.json` has `"toolchain": "c++"`. `rust/compare/data/benchmark-config.json` has `"toolchain": "rust"`. The four Rust PNGs and the two comparison PNGs exist and are non-empty. `graphs.R` for the Rust series prints `Wrote plots to` a path ending in `rust/compare/plots`.
 
-The three default instances at three repetitions, for both toolchains, is the whole measurement. Do not point either series at `compare/data/comparison.*.csv`.
+The three default instances at three repetitions, for both toolchains, is the whole measurement. Do not point either series at `cpp/compare/data`.
 
 - [ ] **Step 3: Confirm the macOS dataset is unchanged**
 
 ```bash
-git diff --exit-code -- compare/data/comparison.serial.csv compare/data/comparison.omp.csv compare/data/comparison.mpi.csv compare/data/comparison.hybrid.csv compare/data/benchmark-config.json compare/plots/time.bar.png compare/plots/time.line.png compare/plots/speedup.bar.png compare/plots/speedup.line.png
+git diff --exit-code -- cpp/compare/data/comparison.serial.csv cpp/compare/data/comparison.omp.csv cpp/compare/data/comparison.mpi.csv cpp/compare/data/comparison.hybrid.csv cpp/compare/data/benchmark-config.json cpp/compare/plots/time.bar.png cpp/compare/plots/time.line.png cpp/compare/plots/speedup.bar.png cpp/compare/plots/speedup.line.png
 git diff --exit-code -- cpp .github/workflows/benchmark.yml
 ```
 
-Expected: both commands exit 0. C++ sources and the C++ benchmark workflow are untouched. `build/` stays untracked because `**/build/*` is ignored.
+Expected: both commands exit 0. The measurement did not change C++ sources, the macOS files, or `.github/workflows/benchmark.yml`. `build/` stays untracked because `**/build/*` is ignored.
 
 - [ ] **Step 4: Commit the new evidence only**
 
 ```bash
-git add compare/data/same-host compare/plots/rust compare/plots/same-host
+git add compare/data rust/compare/data rust/compare/plots compare/plots
 git commit -m "bench: compare Rust and C++ on one machine"
 ```

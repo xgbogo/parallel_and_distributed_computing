@@ -20,8 +20,8 @@
 - Do not delete C++ sources, CMake tests, C++ CI jobs, course reports, or the committed macOS plots.
 - C++ lives under `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`. Rust lives under `rust/`. `instances/` stays at the repository root.
 - A test that checks recommendations reads `instances/<name>.in` and the sibling `instances/<name>.out`. It does not paste the instance text and it does not hardcode the item vector.
-- Do not modify `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, or `compare/plots/{time,speedup}.{bar,line}.png`.
-- A Rust-versus-C++ ratio uses only the two series from one `measure_same_host.py` run. `rustOverCpp` is Rust seconds divided by C++ seconds.
+- Do not modify the moved macOS files `cpp/compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `cpp/compare/data/benchmark-config.json`, or `cpp/compare/plots/{time,speedup}.{bar,line}.png`.
+- `cpp/compare` measures C++. `rust/compare` measures Rust. The repository-root `compare/` directory is the only place that compares the two, and only from one same-host run. `rustOverCpp` is Rust seconds divided by C++ seconds.
 
 ## Why this is five plans
 
@@ -33,7 +33,7 @@ The rewrite produces four solvers that can be tested independently, plus a measu
 | 2 | `2026-11-29-rust-threads.md` | `mf-threads` matches every `.out` at 1, 2, and 4 threads | plan 1 |
 | 3 | `2026-11-29-rust-mpi.md` | `mf-mpi` matches every `.out` at the C++ process counts | plan 1 |
 | 4 | `2026-11-29-rust-hybrid.md` | `mf-hybrid` matches every `.out`, and one thread matches `mf-mpi` | plans 2 and 3 |
-| 5 | `2026-11-29-rust-cutover.md` | Rust CI job, Rust plots, and a same-host Rust-versus-C++ measurement; C++ stays | plans 1–4 |
+| 5 | `2026-11-29-rust-cutover.md` | `rust/compare`, root `compare/` ratio, Rust CI; C++ stays | plans 1–4 |
 
 Plans 2 and 3 can proceed in either order after plan 1. Plan 4 needs both.
 
@@ -60,6 +60,7 @@ Plans 2 and 3 can proceed in either order after plan 1. Plan 4 needs both.
 
 Created by plan 1:
 
+- `cpp/serial/`, `cpp/omp/`, `cpp/mpi/`, `cpp/mpi-hybrid/`, `cpp/compare/` (moved)
 - `rust/Cargo.toml`, `rust/rust-toolchain.toml`
 - `rust/mf-core/Cargo.toml`, `rust/mf-core/src/{lib,posix_random,instance,factors,recommend}.rs`
 - `rust/mf-serial/Cargo.toml`, `rust/mf-serial/src/main.rs`, `rust/mf-serial/tests/instances.rs`, `rust/mf-serial/README.md`
@@ -79,17 +80,18 @@ Created by plan 4:
 
 Created by plan 5:
 
+- `rust/compare/scripts/benchmark.py`, `rust/compare/scripts/graphs.R`
 - `compare/scripts/measure_same_host.py`, `compare/scripts/test_measure_same_host.py`
 - `compare/scripts/graphs_compare.R`
 - `.github/workflows/benchmark-same-host.yml`
-- `compare/data/same-host/**`, `compare/plots/rust/**`, `compare/plots/same-host/**` (produced by the measurement task)
+- `rust/compare/data/**`, `rust/compare/plots/**`, `compare/data/cpp/**`, `compare/data/paired.csv`, `compare/plots/time.line.png`, `compare/plots/ratio.line.png` (produced by the measurement task)
 
 Modified by plan 5:
 
 - `.github/workflows/tests.yml` (a Rust job is added; the C++ job stays)
-- `README.md`, `compare/scripts/benchmark.py`, `compare/scripts/graphs.R`
+- `README.md`, `cpp/compare/scripts/benchmark.py`, `cpp/compare/scripts/graphs.R`
 - `openspec/specs/solver-variants/spec.md`
 
-`.github/workflows/benchmark.yml` stays. It still regenerates only the C++ dataset.
+`.github/workflows/benchmark.yml` still regenerates only the C++ dataset, from `cpp/compare`.
 
 The executable steps, with the test source and the implementation source, are in the five plan files named above. This file is the index and the coverage map. Do not implement from this file alone.

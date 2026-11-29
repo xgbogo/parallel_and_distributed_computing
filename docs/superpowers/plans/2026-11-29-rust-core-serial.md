@@ -24,22 +24,24 @@
 ### Task 0: Move the C++ solvers under cpp/
 
 **Files:**
-- Move: `serial/` to `cpp/serial/`, `omp/` to `cpp/omp/`, `mpi/` to `cpp/mpi/`, `mpi-hybrid/` to `cpp/mpi-hybrid/`
+- Move: `serial/` to `cpp/serial/`, `omp/` to `cpp/omp/`, `mpi/` to `cpp/mpi/`, `mpi-hybrid/` to `cpp/mpi-hybrid/`, `compare/` to `cpp/compare/`
 - Modify: `cpp/serial/tests/CMakeLists.txt`, `cpp/serial/tests/instances.cpp`
 - Modify: `cpp/omp/tests/CMakeLists.txt`, `cpp/omp/tests/instances.cpp`
 - Modify: `cpp/mpi/tests/CMakeLists.txt`, `cpp/mpi-hybrid/tests/CMakeLists.txt`
+- Modify: `cpp/compare/scripts/benchmark.py`, `cpp/compare/src/compare.cpp`
 - Modify: `.github/workflows/tests.yml`, `.github/workflows/benchmark.yml`, `README.md`
 - Test: `ctest` in each `cpp/<variant>/build`
 
 **Interfaces:**
 - Consumes: the four C++ trees at the repository root
-- Produces: those trees under `cpp/`, with serial and OpenMP tests reading `instances/<name>.in` and `instances/<name>.out` through `INSTANCES_DIR`, and with the MPI drivers still passing those two paths at `../../../instances`
+- Produces: those trees under `cpp/`, including `cpp/compare` with the macOS CSVs and plots unchanged in content, serial and OpenMP tests reading `instances/<name>.in` and `instances/<name>.out` through `INSTANCES_DIR`, and the MPI drivers still passing those two paths at `../../../instances`
 
 - [ ] **Step 1: Move the trees**
 
 ```bash
 mkdir -p cpp
 git mv serial omp mpi mpi-hybrid cpp/
+git mv compare cpp/compare
 ```
 
 - [ ] **Step 2: Point the serial and OpenMP tests at instances/**
@@ -106,7 +108,13 @@ In `.github/workflows/benchmark.yml`, replace the four compile lines with:
             -o build/mf_mpi_hybrid
 ```
 
-In `README.md`, use those same four source paths in the build block. Update the write-up links to `cpp/serial/report/main.pdf`, `cpp/omp/report/main.pdf`, `cpp/mpi/README.md`, `cpp/mpi/report/main.pdf`, `cpp/mpi-hybrid/README.md`, and `cpp/mpi-hybrid/report/main.pdf`.
+In `README.md`, use those same four source paths in the build block. Point the speedup image at `cpp/compare/plots/speedup.line.png`. Update the write-up links to `cpp/serial/report/main.pdf`, `cpp/omp/report/main.pdf`, `cpp/mpi/README.md`, `cpp/mpi/report/main.pdf`, `cpp/mpi-hybrid/README.md`, and `cpp/mpi-hybrid/report/main.pdf`.
+
+In `cpp/compare/scripts/benchmark.py`, change the `ROOT` join from `"..", ".."` to `"..", "..", ".."`. Change the `OUTDIR` default to `os.path.join(os.path.dirname(__file__), "..", "data")`. Change the four default binary paths from `/tmp/mf_serial`, `/tmp/mf_omp`, `/tmp/mf_mpi`, and `/tmp/mf_mpi_hybrid` to `os.path.join(ROOT, "build", "mf_serial")`, `os.path.join(ROOT, "build", "mf_omp")`, `os.path.join(ROOT, "build", "mf_mpi")`, and `os.path.join(ROOT, "build", "mf_mpi_hybrid")`.
+
+In `cpp/compare/src/compare.cpp`, replace each `"/compare/data/"` with `"/cpp/compare/data/"`.
+
+In `.github/workflows/benchmark.yml`, run `python3 cpp/compare/scripts/benchmark.py` and `Rscript cpp/compare/scripts/graphs.R`, and `git add` the CSVs and plots under `cpp/compare/data` and `cpp/compare/plots` instead of `compare/data` and `compare/plots`.
 
 - [ ] **Step 5: Build and test each C++ tree**
 
