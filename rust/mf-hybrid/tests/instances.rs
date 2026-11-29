@@ -22,11 +22,12 @@ fn launch(bin: &str, np: i32, input: &Path, threads: &str) -> std::process::Outp
         .expect("spawn mpirun")
 }
 
-fn tokens(bytes: &[u8]) -> Vec<String> {
-    String::from_utf8_lossy(bytes)
-        .split_whitespace()
-        .map(str::to_string)
-        .collect()
+fn without_extra_trailing_newline(expected: &str) -> &str {
+    if expected.ends_with("\n\n") {
+        &expected[..expected.len() - 1]
+    } else {
+        expected
+    }
 }
 
 #[test]
@@ -45,11 +46,8 @@ fn two_threads_match_every_out_file() {
         let output = launch(hybrid(), 2, &input, "2");
         assert_ne!(output.status.code(), Some(124), "{name} hung");
         assert_eq!(output.status.code(), Some(0), "{name} {}", String::from_utf8_lossy(&output.stderr));
-        assert_eq!(
-            tokens(&output.stdout),
-            expected.split_whitespace().map(str::to_string).collect::<Vec<_>>(),
-            "{name}"
-        );
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout, without_extra_trailing_newline(&expected), "{name}");
     }
 }
 

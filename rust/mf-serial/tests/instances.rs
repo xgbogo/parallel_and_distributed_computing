@@ -5,6 +5,14 @@ fn repo_instances() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../instances")
 }
 
+fn without_extra_trailing_newline(expected: &str) -> &str {
+    if expected.ends_with("\n\n") {
+        &expected[..expected.len() - 1]
+    } else {
+        expected
+    }
+}
+
 fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_mf-serial"))
         .args(args)
@@ -35,15 +43,9 @@ fn every_instance_matches_its_out_file() {
         );
         let stdout = String::from_utf8(output.stdout).unwrap();
         assert_eq!(
-            stdout.split_whitespace().collect::<Vec<_>>(),
-            expected.split_whitespace().collect::<Vec<_>>(),
+            stdout,
+            without_extra_trailing_newline(&expected),
             "mismatch for {}",
-            input.display()
-        );
-        assert!(stdout.ends_with('\n'), "stdout for {} must end with a newline", input.display());
-        assert!(
-            !stdout.trim_end_matches('\n').contains("\n\n"),
-            "stdout for {} has a blank line",
             input.display()
         );
     }

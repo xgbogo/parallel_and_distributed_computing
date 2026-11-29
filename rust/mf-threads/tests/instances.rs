@@ -21,8 +21,12 @@ fn run(input: &str, threads: Option<&str>) -> std::process::Output {
     command.output().expect("spawn mf-threads")
 }
 
-fn tokens(text: &str) -> Vec<&str> {
-    text.split_whitespace().collect()
+fn without_extra_trailing_newline(expected: &str) -> &str {
+    if expected.ends_with("\n\n") {
+        &expected[..expected.len() - 1]
+    } else {
+        expected
+    }
 }
 
 #[test]
@@ -36,7 +40,7 @@ fn default_and_explicit_counts_match_every_out_file() {
             let output = run(path, threads);
             assert_eq!(output.status.code(), Some(0), "{threads:?}");
             let stdout = String::from_utf8(output.stdout).unwrap();
-            assert_eq!(tokens(&stdout), tokens(&expected), "{path} {threads:?}");
+            assert_eq!(stdout, without_extra_trailing_newline(&expected), "{path} {threads:?}");
         }
     }
 }

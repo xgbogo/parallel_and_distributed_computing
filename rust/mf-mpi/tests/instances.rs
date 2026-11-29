@@ -26,6 +26,14 @@ fn launch(np: i32, input: &Path, threads: Option<&str>) -> Output {
     command.output().expect("spawn mpirun")
 }
 
+fn without_extra_trailing_newline(expected: &str) -> &str {
+    if expected.ends_with("\n\n") {
+        &expected[..expected.len() - 1]
+    } else {
+        expected
+    }
+}
+
 fn expect_out(np: i32, name: &str) {
     let input = instances_dir().join(format!("{name}.in"));
     let expected = std::fs::read_to_string(instances_dir().join(format!("{name}.out"))).unwrap();
@@ -38,11 +46,7 @@ fn expect_out(np: i32, name: &str) {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(
-        stdout.split_whitespace().collect::<Vec<_>>(),
-        expected.split_whitespace().collect::<Vec<_>>(),
-        "{name} np={np}"
-    );
+    assert_eq!(stdout, without_extra_trailing_newline(&expected), "{name} np={np}");
 }
 
 #[test]
