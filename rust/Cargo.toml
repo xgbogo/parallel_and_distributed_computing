@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["mf-core", "mf-serial", "mf-threads"]
+members = ["mf-core", "mf-serial", "mf-threads", "mf-mpi"]
 
 [profile.release]
 opt-level = 3
