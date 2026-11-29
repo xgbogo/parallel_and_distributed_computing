@@ -4,7 +4,7 @@
 
 **Goal:** Ship `rust/mf-serial`, a single-threaded Rust solver whose stdout matches every `instances/*.out` file.
 
-**Architecture:** `mf-core` owns the glibc TYPE_3 generator, the instance parser, the direct in-place gradient loop from `serial/src/updateLR.cpp`, and the strict-`>` argmax from `serial/src/filterFinalMatrix.cpp`. `mf-serial` is a binary that calls those functions in order. Later plans add crates; this plan does not.
+**Architecture:** `mf-core` owns the glibc TYPE_3 generator, the instance parser, the direct in-place gradient loop from `cpp/serial/src/updateLR.cpp`, and the strict-`>` argmax from `cpp/serial/src/filterFinalMatrix.cpp`. `mf-serial` is a binary that calls those functions in order. Later plans add crates; this plan does not. Task 0 moves the C++ trees under `cpp/` before any Rust crate is added.
 
 **Tech Stack:** Rust edition 2021, no third-party crates.
 
@@ -16,6 +16,121 @@
 - The serial gradient loop adds each term directly onto `L` and `R`. It does not accumulate into a zeroed buffer and add once. That second form is the MPI association and belongs to a later plan.
 - A bad instance prints `readInput: <message>` to stderr and exits 1. Stdout stays empty.
 - A missing argument prints `usage: <argv0> <instance.in>` to stderr and exits 1.
+- C++ sources live under `cpp/`. Rust sources live under `rust/`. `instances/` stays at the repository root.
+- A test that checks recommendations reads `instances/<name>.in` and `instances/<name>.out`.
+
+---
+
+### Task 0: Move the C++ solvers under cpp/
+
+**Files:**
+- Move: `serial/` to `cpp/serial/`, `omp/` to `cpp/omp/`, `mpi/` to `cpp/mpi/`, `mpi-hybrid/` to `cpp/mpi-hybrid/`
+- Modify: `cpp/serial/tests/CMakeLists.txt`, `cpp/serial/tests/instances.cpp`
+- Modify: `cpp/omp/tests/CMakeLists.txt`, `cpp/omp/tests/instances.cpp`
+- Modify: `cpp/mpi/tests/CMakeLists.txt`, `cpp/mpi-hybrid/tests/CMakeLists.txt`
+- Modify: `.github/workflows/tests.yml`, `.github/workflows/benchmark.yml`, `README.md`
+- Test: `ctest` in each `cpp/<variant>/build`
+
+**Interfaces:**
+- Consumes: the four C++ trees at the repository root
+- Produces: those trees under `cpp/`, with serial and OpenMP tests reading `instances/<name>.in` and `instances/<name>.out` through `INSTANCES_DIR`, and with the MPI drivers still passing those two paths at `../../../instances`
+
+- [ ] **Step 1: Move the trees**
+
+```bash
+mkdir -p cpp
+git mv serial omp mpi mpi-hybrid cpp/
+```
+
+- [ ] **Step 2: Point the serial and OpenMP tests at instances/**
+
+In `cpp/serial/tests/CMakeLists.txt` and `cpp/omp/tests/CMakeLists.txt`, after `add_executable`, add:
+
+```cmake
+target_compile_definitions(${BINARY} PRIVATE "INSTANCES_DIR=\"${CMAKE_SOURCE_DIR}/../../instances\"")
+```
+
+In `cpp/serial/tests/instances.cpp` and `cpp/omp/tests/instances.cpp`, add this function above the tests:
+
+```cpp
+static std::string instancePath(const std::string &fileName, const char *extension) {
+    return std::string(INSTANCES_DIR) + "/" + fileName + extension;
+}
+```
+
+In each test, replace the `TECNICO` path block:
+
+```cpp
+    std::string instancesPath(std::getenv("TECNICO"));
+    instancesPath += "/distributed_and_parallel_computing/instances/";
+    std::string outputFileName = instancesPath + fileName + ".out";
+    std::string inputFileName = instancesPath + fileName + ".in";
+```
+
+with:
+
+```cpp
+    std::string outputFileName = instancePath(fileName, ".out");
+    std::string inputFileName = instancePath(fileName, ".in");
+```
+
+The rest of each test still reads `outputFileName` and passes `inputFileName` to `matFact`.
+
+- [ ] **Step 3: Fix the MPI instance prefix**
+
+In `cpp/mpi/tests/CMakeLists.txt` and `cpp/mpi-hybrid/tests/CMakeLists.txt`, replace
+
+```cmake
+set(INSTANCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../instances")
+```
+
+with
+
+```cmake
+set(INSTANCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../instances")
+```
+
+Those drivers already pass `${INSTANCES_DIR}/${inst}.in` and `${INSTANCES_DIR}/${inst}.out`.
+
+- [ ] **Step 4: Point CI, the benchmark build, and the README at cpp/**
+
+In `.github/workflows/tests.yml`, delete the step named `Point GoogleTest suites at instances/`. In the configure, build, and test steps, use `cpp/${{ matrix.project }}` wherever the workflow currently uses `${{ matrix.project }}` as a directory. The matrix values stay `serial`, `omp`, `mpi`, and `mpi-hybrid`.
+
+In `.github/workflows/benchmark.yml`, replace the four compile lines with:
+
+```yaml
+          g++ -O3 -std=c++11 -fopenmp cpp/serial/src/*.cpp -o build/mf_serial
+          g++ -O3 -std=c++11 -fopenmp cpp/omp/src/*.cpp    -o build/mf_omp
+          mpicxx -O3 -std=c++11 cpp/mpi/matFact.cpp cpp/mpi/src/*.cpp -o build/mf_mpi
+          mpicxx -O3 -std=c++11 -fopenmp cpp/mpi-hybrid/matFact.cpp cpp/mpi-hybrid/src/*.cpp \
+            -o build/mf_mpi_hybrid
+```
+
+In `README.md`, use those same four source paths in the build block. Update the write-up links to `cpp/serial/report/main.pdf`, `cpp/omp/report/main.pdf`, `cpp/mpi/README.md`, `cpp/mpi/report/main.pdf`, `cpp/mpi-hybrid/README.md`, and `cpp/mpi-hybrid/report/main.pdf`.
+
+- [ ] **Step 5: Build and test each C++ tree**
+
+```bash
+for project in serial omp; do
+  cmake -S cpp/$project -B cpp/$project/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-pthread
+  cmake --build cpp/$project/build --parallel
+  ctest --test-dir cpp/$project/build --output-on-failure
+done
+for project in mpi mpi-hybrid; do
+  cmake -S cpp/$project -B cpp/$project/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=mpicxx
+  cmake --build cpp/$project/build --parallel
+  ctest --test-dir cpp/$project/build --output-on-failure
+done
+```
+
+Expected: each `ctest` passes. Serial and OpenMP pass without `TECNICO` set. The tests read `instances/*.in` and `instances/*.out`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add cpp .github/workflows/tests.yml .github/workflows/benchmark.yml README.md
+git commit -m "refactor: move the C++ solvers under cpp"
+```
 
 ---
 
@@ -125,7 +240,7 @@ Replace `rust/mf-core/src/posix_random.rs` with the TYPE_3 generator. Degree 31,
 ```rust
 /// glibc TYPE_3 `random` / `srandom`. Degree 31, separation 3.
 /// `next_f64` divides by `RAND_MAX` (`2147483647`), matching `RAND01` in
-/// `serial/src/initialLR.cpp`.
+/// `cpp/serial/src/initialLR.cpp`.
 #[derive(Debug)]
 pub struct PosixRandom {
     state: [u32; 31],
@@ -291,23 +406,14 @@ pub fn load_instance(path: &str) -> Result<Instance, InstanceError> {
 mod tests {
     use super::{parse_instance, InstanceError};
 
-    const INST0: &str = "\
-5000
-0.001
-2
-3 5 7
-0 0 2.0
-0 2 3.0
-1 2 3.0
-1 4 1.0
-2 1 5.0
-2 2 3.0
-2 3 4.0
-";
+    fn inst0_text() -> String {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../instances/inst0.in");
+        std::fs::read_to_string(path).unwrap()
+    }
 
     #[test]
     fn parses_inst0_header_and_entries() {
-        let instance = parse_instance(INST0).unwrap();
+        let instance = parse_instance(&inst0_text()).unwrap();
         assert_eq!(instance.iterations, 5000);
         assert_eq!(instance.convergence, 0.001);
         assert_eq!(instance.features, 2);
@@ -669,7 +775,7 @@ git commit -m "feat(rust): initialise factors and run one serial gradient step"
   - `mf_core::recommend(instance: &Instance, factors: &Factors) -> Vec<i32>` with one entry per user
   - `mf_core::format_recommendations(items: &[i32]) -> String`, one decimal integer per line, including a newline after the last line
 
-The prediction row for user `u` is accumulated as in `serial/src/computeB.cpp`: for each feature `k`, add `L[u, k] * R[k, item]` across items. Observed coordinates are then set to 0. The scan uses `max = 0`, `arg = 0`, and replaces them only when the prediction is strictly greater.
+The prediction row for user `u` is accumulated as in `cpp/serial/src/computeB.cpp`: for each feature `k`, add `L[u, k] * R[k, item]` across items. Observed coordinates are then set to 0. The scan uses `max = 0`, `arg = 0`, and replaces them only when the prediction is strictly greater.
 
 - [ ] **Step 1: Write the failing test**
 

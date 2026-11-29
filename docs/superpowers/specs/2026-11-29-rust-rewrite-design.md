@@ -16,7 +16,7 @@ An instance file is four header lines and then one observed entry per line:
 <user> <item> <value>
 ```
 
-`serial/src/initialLR.cpp` seeds the POSIX `srandom(1)` generator and fills `L` (users by features, row-major) and then `R` (features by items, row-major). Each draw is `random() / RAND_MAX / features`. `RAND_MAX` is `2147483647`. The generator is glibc's TYPE_3 `random`: degree 31, separation 3, 310 discarded warm-up draws. A Python port of that generator matched `gcc`'s `random()` on this machine for the first eight draws after `srandom(1)`: `1804289383, 846930886, 1681692777, 1714636915, 1957747793, 424238335, 719885386, 1649760492`.
+`cpp/serial/src/initialLR.cpp` seeds the POSIX `srandom(1)` generator and fills `L` (users by features, row-major) and then `R` (features by items, row-major). Each draw is `random() / RAND_MAX / features`. `RAND_MAX` is `2147483647`. The generator is glibc's TYPE_3 `random`: degree 31, separation 3, 310 discarded warm-up draws. A Python port of that generator matched `gcc`'s `random()` on this machine for the first eight draws after `srandom(1)`: `1804289383, 846930886, 1681692777, 1714636915, 1957747793, 424238335, 719885386, 1649760492`.
 
 Each iteration computes the residual of every observed entry from the factors as they stood at the start of the iteration, then applies
 
@@ -25,11 +25,11 @@ L[u, k] += alpha * 2 * delta * R_old[k, i]
 R[k, i] += alpha * 2 * delta * L_old[u, k]
 ```
 
-The serial loop in `serial/src/updateLR.cpp` adds those terms directly onto `L` and `R`, in file order of the observed entries and in feature order inside each entry. The MPI loop in `mpi/src/updateLR.cpp` adds the same terms into zeroed partial gradients, sums `dL` across the row communicator and `dR` across the column communicator, then adds the reduced gradient once. Those two associations are not bit-identical. Both already match `instances/*.out`. The Rust serial path follows the direct loop. The Rust MPI path follows the partial-gradient loop.
+The serial loop in `cpp/serial/src/updateLR.cpp` adds those terms directly onto `L` and `R`, in file order of the observed entries and in feature order inside each entry. The MPI loop in `cpp/mpi/src/updateLR.cpp` adds the same terms into zeroed partial gradients, sums `dL` across the row communicator and `dR` across the column communicator, then adds the reduced gradient once. Those two associations are not bit-identical. Both already match `instances/*.out`. The Rust serial path follows the direct loop. The Rust MPI path follows the partial-gradient loop.
 
 The recommendation for a user is the item with the greatest predicted value among items that user did not rate. The scan starts at value `0` and index `0`, and it updates only on a strict `>`. A tie keeps the lower item index. A user whose unrated predictions are all `<= 0` gets item `0`.
 
-The MPI grid is the one `MPI_Dims_create` returns for two dimensions (non-increasing factors: 8 processes is 4 by 2, 3 processes is 3 by 1). `MPI_Cart_create` is called with reorder disabled, so a rank's Cartesian coordinates are `row = rank / Pc`, `col = rank % Pc`. Block bounds are Quinn's formulas from `mpi/src/grid.h`:
+The MPI grid is the one `MPI_Dims_create` returns for two dimensions (non-increasing factors: 8 processes is 4 by 2, 3 processes is 3 by 1). `MPI_Cart_create` is called with reorder disabled, so a rank's Cartesian coordinates are `row = rank / Pc`, `col = rank % Pc`. Block bounds are Quinn's formulas from `cpp/mpi/src/grid.h`:
 
 ```
 block_low(id, p, n)    = (id * n) / p          // 64-bit intermediate
@@ -41,16 +41,16 @@ A non-zero `(u, i)` is owned by rank `block_owner(u) * Pc + block_owner(i)`. Ins
 
 ## Decisions
 
-1. The Rust workspace lives in `rust/`. The C++ sources, their CMake tests, their CI job, and the committed macOS plots stay. Each earlier Rust plan is testable against `instances/*.out` while both trees still build.
+1. The Rust workspace lives in `rust/`. The C++ trees move, unchanged in behaviour, to `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`. Their tests, their CI job, and the committed macOS plots stay. `instances/` stays at the repository root. Every solver test reads an `instances/<name>.in` file and compares stdout with the sibling `instances/<name>.out` file.
 2. Four binaries, four packages: `mf-serial`, `mf-threads`, `mf-mpi`, `mf-hybrid`. Each has its own tests and README. None depends on another variant's package.
 3. Shared, non-variant code lives in `mf-core`: the parser, the POSIX generator, serial initialisation, the serial gradient step, the full-matrix argmax, and the pure grid helpers (block bounds, nonzero assignment, slice init, local argmax). The parallel gradient steps do not live in `mf-core`. A change to the MPI step cannot change the serial step.
 4. `mf-threads` and the hybrid local step use `std::thread::scope` with a static contiguous split. Thread count comes from `OMP_NUM_THREADS` and defaults to 1 when the variable is unset, matching the hybrid C++ default. The pure MPI package does not read that variable and does not depend on a threading crate.
 5. MPI uses the `mpi` crate 0.8.2 (rsmpi) with default features off, linked to the system MPI. `MPI_Dims_create` is the one direct FFI call. Argmax reduction along a grid row is an all-gather of `(value, global item index)` pairs followed by the same strict-`>` / lower-index rule, because rsmpi 0.8.2 has no safe `MPI_MAXLOC` binding. Column 0 sends its recommendations to world rank 0 with point-to-point messages. Reorder stays off, so the sender for grid row `r` is world rank `r * Pc`.
-6. The parser accepts the same tokens as the serial C++ reader and applies the serial line-count rule to every variant: the number of entry lines must equal the declared count. A duplicate coordinate keeps every occurrence (each one contributes a gradient term) and uses the last value written for that coordinate as the residual target, which is what `A[u, i]` holds in `serial/src/updateLR.cpp`. The seven files in `instances/` have no duplicate coordinates and no extra entry lines. On those files the C++ MPI reader, which keeps each occurrence's own value and ignores trailing lines, sees the same entries.
-7. No solver allocates a dense users-by-items prediction matrix except as a single user's row (serial and threads) or as the rank's own block `u_local * i_local` (MPI and hybrid). That block is the `U·I/P` term already documented in `mpi/README.md`.
+6. The parser accepts the same tokens as the serial C++ reader and applies the serial line-count rule to every variant: the number of entry lines must equal the declared count. A duplicate coordinate keeps every occurrence (each one contributes a gradient term) and uses the last value written for that coordinate as the residual target, which is what `A[u, i]` holds in `cpp/serial/src/updateLR.cpp`. The seven files in `instances/` have no duplicate coordinates and no extra entry lines. On those files the C++ MPI reader, which keeps each occurrence's own value and ignores trailing lines, sees the same entries.
+7. No solver allocates a dense users-by-items prediction matrix except as a single user's row (serial and threads) or as the rank's own block `u_local * i_local` (MPI and hybrid). That block is the `U·I/P` term already documented in `cpp/mpi/README.md`.
 8. Workspace edition is 2021. The minimum compiler is 1.78, which is the MSRV of `mpi` 0.8.2. Release builds use `opt-level = 3`, thin LTO, and one codegen unit.
 9. The committed files `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, and `compare/plots/{time,speedup}.{bar,line}.png` stay the C++ measurement at commit `54b0739` on the 10-core macOS host. A Rust-versus-C++ ratio is computed only from two series measured in one run on one machine. That run writes C++ timings to `compare/data/same-host/cpp/`, Rust timings to `compare/data/same-host/rust/`, and `compare/data/same-host/paired.csv` with `rustOverCpp` equal to Rust seconds divided by C++ seconds. Rust speedup plots, each Rust variant against Rust serial, go to `compare/plots/rust/`. The overlaid times and the ratio go to `compare/plots/same-host/`. Those new files are not compared with the macOS CSVs.
-10. Course reports under `serial/report`, `omp/report`, `mpi/report`, and `mpi-hybrid/report` stay. They are the write-ups of the algorithm and the original C++ measurements. The root README keeps the C++ build and adds the Rust build and the same-host measurement command.
+10. Course reports under `cpp/serial/report`, `cpp/omp/report`, `cpp/mpi/report`, and `cpp/mpi-hybrid/report` stay. They are the write-ups of the algorithm and the original C++ measurements. The root README keeps the C++ build and adds the Rust build and the same-host measurement command.
 
 ## Approaches considered
 
@@ -63,6 +63,12 @@ A non-zero `(u, i)` is owned by rank `block_owner(u) * Pc + block_owner(i)`. Ins
 ## Layout
 
 ```
+instances/                  shared .in and .out files, read by both test suites
+cpp/
+  serial/                     current serial tree, including its report
+  omp/
+  mpi/
+  mpi-hybrid/
 rust/
   Cargo.toml                  workspace, release profile
   rust-toolchain.toml         channel = stable
@@ -122,7 +128,7 @@ Integer and float tokens follow Rust's `i32` and `f64` parsers, which accept an 
 
 Unit tests in `mf-core` lock the generator draws, the inst0 header, the duplicate-coordinate rule, the first `L` entries for a 3 by 2 factor, the block-owner example of 3 users on 4 ranks, and the argmax tie (equal values keep the lower index; nothing above 0 yields index 0).
 
-Integration tests launch the binaries on every `instances/*.in` that has a sibling `.out` and compare stdout byte for byte. Thread tests repeat that at `OMP_NUM_THREADS` of 1, 2, and 4, and compare one thread against `mf-serial`. MPI tests repeat the C++ matrix: every instance at 1, 2, and 4 processes; shapes 3, 8, and 9 on `inst1000-1000-100-2-30`; 8 and 16 processes on `inst0` (empty blocks); two launches at 4 processes; missing argument, missing file, and a malformed file, each with a timeout. Hybrid tests require one thread to match `mf-mpi` at the same process count, and two threads to match the `.out` file, including the empty-block launch.
+Integration tests launch the binaries on every `instances/*.in` that has a sibling `.out`, read that `.out` file, and compare stdout byte for byte. A recommendation test does not paste an instance body and does not hardcode the item vector. The C++ serial and OpenMP suites stop using `$TECNICO` and read the same `instances/` directory through a path CMake passes in. The MPI CMake drivers keep passing `instances/<name>.in` and `instances/<name>.out`, with the relative prefix updated for `cpp/mpi/tests` and `cpp/mpi-hybrid/tests`. Thread tests repeat that at `OMP_NUM_THREADS` of 1, 2, and 4, and compare one thread against `mf-serial`. MPI tests repeat the C++ matrix: every instance at 1, 2, and 4 processes; shapes 3, 8, and 9 on `inst1000-1000-100-2-30`; 8 and 16 processes on `inst0` (empty blocks); two launches at 4 processes; missing argument, missing file, and a malformed file, each with a timeout. Hybrid tests require one thread to match `mf-mpi` at the same process count, and two threads to match the `.out` file, including the empty-block launch.
 
 ## Memory bound (MPI and hybrid)
 

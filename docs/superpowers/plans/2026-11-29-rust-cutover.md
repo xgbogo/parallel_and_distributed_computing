@@ -12,7 +12,7 @@
 
 - Do not delete C++ sources, CMake tests, C++ CI jobs, course reports, or the committed macOS plots.
 - Do not modify `compare/data/comparison.serial.csv`, `compare/data/comparison.omp.csv`, `compare/data/comparison.mpi.csv`, `compare/data/comparison.hybrid.csv`, `compare/data/benchmark-config.json`, or `compare/plots/time.bar.png`, `compare/plots/time.line.png`, `compare/plots/speedup.bar.png`, `compare/plots/speedup.line.png`.
-- Do not edit `.github/workflows/benchmark.yml`.
+- `.github/workflows/benchmark.yml` keeps regenerating only the C++ dataset. Its compile lines use `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`, which Task 0 of the serial plan already set.
 - `rustOverCpp` is Rust seconds divided by C++ seconds, from one same-host run.
 - The same-host measurement uses `benchmark.py` defaults: instances `inst1000-1000-100-2-30`, `inst500-500-20-2-100`, and `inst200-10000-50-100-300`; three repetitions reduced to the minimum; worker counts capped at the core count; two hybrid threads per rank.
 - Both toolchains are checked against `instances/*.out`. A mismatch fails the measurement.
@@ -537,7 +537,7 @@ git commit -m "test: plot Rust speedup and the same-host ratio"
 
 - [ ] **Step 1: Append the Rust test job**
 
-Append this job to `.github/workflows/tests.yml` at the same indentation as `test:`. Leave the existing `test` job and its steps unchanged.
+Append this job to `.github/workflows/tests.yml` at the same indentation as `test:`. Leave the existing `test` job and its steps unchanged. That job already configures `cpp/${{ matrix.project }}` from Task 0 of the serial plan.
 
 ```yaml
   rust:
@@ -601,10 +601,10 @@ jobs:
       - name: Build C++ and Rust solvers
         run: |
           mkdir -p build
-          g++ -O3 -std=c++11 -fopenmp serial/src/*.cpp -o build/mf_serial
-          g++ -O3 -std=c++11 -fopenmp omp/src/*.cpp -o build/mf_omp
-          mpicxx -O3 -std=c++11 mpi/matFact.cpp mpi/src/*.cpp -o build/mf_mpi
-          mpicxx -O3 -std=c++11 -fopenmp mpi-hybrid/matFact.cpp mpi-hybrid/src/*.cpp \
+          g++ -O3 -std=c++11 -fopenmp cpp/serial/src/*.cpp -o build/mf_serial
+          g++ -O3 -std=c++11 -fopenmp cpp/omp/src/*.cpp -o build/mf_omp
+          mpicxx -O3 -std=c++11 cpp/mpi/matFact.cpp cpp/mpi/src/*.cpp -o build/mf_mpi
+          mpicxx -O3 -std=c++11 -fopenmp cpp/mpi-hybrid/matFact.cpp cpp/mpi-hybrid/src/*.cpp \
             -o build/mf_mpi_hybrid
           cargo build --release --manifest-path rust/Cargo.toml --workspace
 
@@ -698,7 +698,7 @@ The repository SHALL keep the C++ solver sources, their tests, and the committed
 #### Scenario: C++ tests still run
 
 - **WHEN** the C++ CI job runs
-- **THEN** it builds and tests `serial`, `omp`, `mpi`, and `mpi-hybrid`
+- **THEN** it builds and tests `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`
 
 #### Scenario: Rust tests run on their own
 
@@ -739,10 +739,10 @@ git commit -m "docs: describe the Rust solvers beside the C++ build"
 
 ```bash
 mkdir -p build
-g++ -O3 -std=c++11 -fopenmp serial/src/*.cpp -o build/mf_serial
-g++ -O3 -std=c++11 -fopenmp omp/src/*.cpp -o build/mf_omp
-mpicxx -O3 -std=c++11 mpi/matFact.cpp mpi/src/*.cpp -o build/mf_mpi
-mpicxx -O3 -std=c++11 -fopenmp mpi-hybrid/matFact.cpp mpi-hybrid/src/*.cpp -o build/mf_mpi_hybrid
+g++ -O3 -std=c++11 -fopenmp cpp/serial/src/*.cpp -o build/mf_serial
+g++ -O3 -std=c++11 -fopenmp cpp/omp/src/*.cpp -o build/mf_omp
+mpicxx -O3 -std=c++11 cpp/mpi/matFact.cpp cpp/mpi/src/*.cpp -o build/mf_mpi
+mpicxx -O3 -std=c++11 -fopenmp cpp/mpi-hybrid/matFact.cpp cpp/mpi-hybrid/src/*.cpp -o build/mf_mpi_hybrid
 cargo build --release --manifest-path rust/Cargo.toml --workspace
 ```
 
@@ -766,7 +766,7 @@ The three default instances at three repetitions, for both toolchains, is the wh
 
 ```bash
 git diff --exit-code -- compare/data/comparison.serial.csv compare/data/comparison.omp.csv compare/data/comparison.mpi.csv compare/data/comparison.hybrid.csv compare/data/benchmark-config.json compare/plots/time.bar.png compare/plots/time.line.png compare/plots/speedup.bar.png compare/plots/speedup.line.png
-git diff --exit-code -- serial omp mpi mpi-hybrid .github/workflows/benchmark.yml
+git diff --exit-code -- cpp .github/workflows/benchmark.yml
 ```
 
 Expected: both commands exit 0. C++ sources and the C++ benchmark workflow are untouched. `build/` stays untracked because `**/build/*` is ignored.

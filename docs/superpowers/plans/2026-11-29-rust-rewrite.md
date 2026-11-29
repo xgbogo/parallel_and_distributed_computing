@@ -18,6 +18,8 @@
 - The hybrid binary requests `MPI_THREAD_FUNNELED`, runs MPI calls on the main thread, and defaults to one thread per rank.
 - No MPI rank holds a dense copy of the full prediction matrix.
 - Do not delete C++ sources, CMake tests, C++ CI jobs, course reports, or the committed macOS plots.
+- C++ lives under `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`. Rust lives under `rust/`. `instances/` stays at the repository root.
+- A test that checks recommendations reads `instances/<name>.in` and the sibling `instances/<name>.out`. It does not paste the instance text and it does not hardcode the item vector.
 - Do not modify `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, or `compare/plots/{time,speedup}.{bar,line}.png`.
 - A Rust-versus-C++ ratio uses only the two series from one `measure_same_host.py` run. `rustOverCpp` is Rust seconds divided by C++ seconds.
 
@@ -27,7 +29,7 @@ The rewrite produces four solvers that can be tested independently, plus a measu
 
 | Order | Plan | Delivers | Depends on |
 |---|---|---|---|
-| 1 | `2026-11-29-rust-core-serial.md` | `mf-serial` matches every `.out` | nothing |
+| 1 | `2026-11-29-rust-core-serial.md` | C++ trees under `cpp/`; `mf-serial` matches every `.out` by reading those files | nothing |
 | 2 | `2026-11-29-rust-threads.md` | `mf-threads` matches every `.out` at 1, 2, and 4 threads | plan 1 |
 | 3 | `2026-11-29-rust-mpi.md` | `mf-mpi` matches every `.out` at the C++ process counts | plan 1 |
 | 4 | `2026-11-29-rust-hybrid.md` | `mf-hybrid` matches every `.out`, and one thread matches `mf-mpi` | plans 2 and 3 |

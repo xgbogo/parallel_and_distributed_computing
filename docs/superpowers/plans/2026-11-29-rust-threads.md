@@ -68,25 +68,14 @@ pub fn gradient_step_threaded(instance: &Instance, factors: &mut Factors, thread
 #[cfg(test)]
 mod tests {
     use super::gradient_step_threaded;
-    use mf_core::{gradient_step, initial_factors, parse_instance, recommend};
+    use mf_core::{format_recommendations, gradient_step, initial_factors, load_instance, recommend};
+
+    fn instances_dir() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../instances")
+    }
 
     fn inst0() -> mf_core::Instance {
-        parse_instance(
-            "\
-5000
-0.001
-2
-3 5 7
-0 0 2.0
-0 2 3.0
-1 2 3.0
-1 4 1.0
-2 1 5.0
-2 2 3.0
-2 3 4.0
-",
-        )
-        .unwrap()
+        load_instance(instances_dir().join("inst0.in").to_str().unwrap()).unwrap()
     }
 
     #[test]
@@ -107,7 +96,8 @@ mod tests {
         for _ in 0..instance.iterations {
             gradient_step_threaded(&instance, &mut factors, 4);
         }
-        assert_eq!(recommend(&instance, &factors), vec![1, 1, 0]);
+        let expected = std::fs::read_to_string(instances_dir().join("inst0.out")).unwrap();
+        assert_eq!(format_recommendations(&recommend(&instance, &factors)), expected);
     }
 }
 ```
@@ -118,7 +108,7 @@ Add `"mf-threads"` to the workspace members.
 
 Run: `cargo test -p mf-threads --manifest-path rust/Cargo.toml -- --nocapture`
 
-Expected: FAIL. The one-thread factors stay at their initial values, and the four-thread recommendation is not `[1, 1, 0]`.
+Expected: FAIL. The one-thread factors stay at their initial values, and the four-thread text does not match `instances/inst0.out`.
 
 - [ ] **Step 3: Implement the static split**
 
