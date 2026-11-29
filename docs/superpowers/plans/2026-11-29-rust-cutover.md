@@ -4,7 +4,7 @@
 
 **Goal:** Keep the C++ solvers, tests, and macOS plots, and add `rust/compare`, a repository-root `compare/` for C++ versus Rust, and a Rust CI job.
 
-**Architecture:** `cpp/compare/scripts/benchmark.py` writes the C++ dataset to `cpp/compare/data` unless `OUT_DIR` is set. `rust/compare/scripts/benchmark.py` writes the Rust dataset to `rust/compare/data` unless `OUT_DIR` is set. `compare/scripts/measure_same_host.py` runs the C++ script into `compare/data/cpp` and the Rust script into `rust/compare/data`, then writes `compare/data/paired.csv`. Each `graphs.R` reads `../data` and writes `../plots` beside itself. `compare/scripts/graphs_compare.R` draws the ratio. The design is `docs/superpowers/specs/2026-11-29-rust-rewrite-design.md`.
+**Architecture:** `cpp/compare/scripts/benchmark.py` writes the C++ dataset to `cpp/compare/data` unless `OUT_DIR` is set. `rust/compare/scripts/benchmark.py` writes the Rust dataset to `rust/compare/data` unless `OUT_DIR` is set. `compare/scripts/measure_same_host.py` runs the C++ script into `compare/data/cpp` and the Rust script into `rust/compare/data`, then writes `compare/data/paired.csv`. Each `graphs.R` reads `../data` and writes `../plots` beside itself. `compare/scripts/graphs_compare.R` draws C++ and Rust times and the speedup of Rust versus C++. The design is `docs/superpowers/specs/2026-11-29-rust-rewrite-design.md`.
 
 **Tech Stack:** Python 3, R with ggplot2, GitHub Actions, the existing `benchmark.py` timing loop.
 
@@ -443,7 +443,7 @@ git commit -m "test: pair same-host C++ and Rust timings"
 
 **Interfaces:**
 - Consumes: `paired.csv` columns from Task 1, and `comparison.*.csv` plus `benchmark-config.json` in a data directory
-- Produces: `rust/compare/plots/{time,speedup}.{bar,line}.png` when `DATA_DIR` and `PLOTS_DIR` point at the Rust series, and `compare/plots/time.line.png` plus `compare/plots/ratio.line.png` from the default paired path
+- Produces: `rust/compare/plots/{time,speedup}.{bar,line}.png` when `DATA_DIR` and `PLOTS_DIR` point at the Rust series, and `compare/plots/time.{bar,line}.png` plus `compare/plots/speedup.{bar,line}.png` from the default paired path. The comparison speedup is C++ seconds divided by Rust seconds.
 
 - [ ] **Step 1: Write the plot scripts**
 
@@ -490,6 +490,16 @@ savePlot <- function(p, file) {
   ggsave(file.path(plotsDir, file), p, width = 11, height = 4, dpi = 120)
 }
 
+df$speedup <- df$cppSeconds / df$rustSeconds
+df$speedup[!is.finite(df$speedup)] <- NaN
+
+savePlot(
+  ggplot(long, aes(cores, seconds, fill = language, group = language)) +
+    geom_bar(stat = "identity", position = position_dodge()) +
+    labs(x = "Cores used", y = "Time (s)", title = "C++ and Rust wall-clock time") +
+    facet_grid(program ~ fileName),
+  "time.bar.png")
+
 savePlot(
   ggplot(long, aes(cores, seconds, color = language, linetype = program, group = interaction(language, program))) +
     geom_line() + geom_point() +
@@ -498,12 +508,19 @@ savePlot(
   "time.line.png")
 
 savePlot(
-  ggplot(df, aes(cores, rustOverCpp, color = program, group = program)) +
+  ggplot(df, aes(cores, speedup, fill = program, group = program)) +
+    geom_bar(stat = "identity", position = position_dodge()) +
+    labs(x = "Cores used", y = "C++ time / Rust time", title = "Speedup of Rust versus C++") +
+    facet_grid(. ~ fileName),
+  "speedup.bar.png")
+
+savePlot(
+  ggplot(df, aes(cores, speedup, color = program, group = program)) +
     geom_line() + geom_point() +
     geom_hline(yintercept = 1, linetype = "dashed", color = "grey50") +
-    labs(x = "Cores used", y = "Rust time / C++ time", title = "Rust time relative to C++") +
+    labs(x = "Cores used", y = "C++ time / Rust time", title = "Speedup of Rust versus C++") +
     facet_grid(. ~ fileName),
-  "ratio.line.png")
+  "speedup.line.png")
 
 cat("Wrote plots to", normalizePath(plotsDir), "\n")
 ```
@@ -514,7 +531,7 @@ Run from the repository root. `DATA_DIR` has to exist before `graphs.R` calls `n
 
 ```bash
 tmp=$(mktemp -d)
-mkdir -p "$tmp/rust-plots" "$tmp/ratio-plots" "$tmp/rust-data"
+mkdir -p "$tmp/rust-plots" "$tmp/compare-plots" "$tmp/rust-data"
 header='fileName,numberOfThreads,resultsAreCorrect,numberOfUsers,numberOfItems,numberOfFeatures,numberOfNonZeroElements,numberOfIterations,readInput,initialLR,loop,finalFiltering,total'
 for program in serial omp mpi hybrid; do
   printf '%s\n../instances/inst0.in,1,0,3,5,2,7,1,0,0,2,0,2\n' "$header" > "$tmp/rust-data/comparison.$program.csv"
@@ -527,9 +544,11 @@ cat > "$tmp/paired.csv" << 'EOF'
 fileName,program,cores,cppSeconds,rustSeconds,rustOverCpp,cppMismatches,rustMismatches
 ../instances/inst0.in,serial,1,2.0,4.0,2.0,0,0
 EOF
-PAIRED_CSV="$tmp/paired.csv" PLOTS_DIR="$tmp/ratio-plots" Rscript compare/scripts/graphs_compare.R
-test -s "$tmp/ratio-plots/time.line.png"
-test -s "$tmp/ratio-plots/ratio.line.png"
+PAIRED_CSV="$tmp/paired.csv" PLOTS_DIR="$tmp/compare-plots" Rscript compare/scripts/graphs_compare.R
+test -s "$tmp/compare-plots/time.bar.png"
+test -s "$tmp/compare-plots/time.line.png"
+test -s "$tmp/compare-plots/speedup.bar.png"
+test -s "$tmp/compare-plots/speedup.line.png"
 git diff --exit-code -- cpp/compare/data/comparison.serial.csv cpp/compare/data/comparison.omp.csv cpp/compare/data/comparison.mpi.csv cpp/compare/data/comparison.hybrid.csv cpp/compare/data/benchmark-config.json cpp/compare/plots/time.bar.png cpp/compare/plots/time.line.png cpp/compare/plots/speedup.bar.png cpp/compare/plots/speedup.line.png
 ```
 
@@ -539,7 +558,7 @@ Expected: both scripts print `Wrote plots to` the temp directory, the four check
 
 ```bash
 git add rust/compare/scripts/graphs.R cpp/compare/scripts/graphs.R compare/scripts/graphs_compare.R
-git commit -m "test: plot Rust speedup and the same-host ratio"
+git commit -m "test: plot Rust and C++ times and speedups"
 ```
 
 ---
@@ -705,7 +724,7 @@ OMP_NUM_THREADS=2 mpirun --bind-to none -np 2 ./rust/target/release/mf-hybrid in
 
 `cargo test --manifest-path rust/Cargo.toml --workspace --release` is the Rust check. The MPI crates need a system MPI, `libclang`, and `pkg-config`.
 
-Rust timings are `rust/compare/data`, written by `rust/compare/scripts/benchmark.py`. The C++ timings already in `cpp/compare/data` and the plots in `cpp/compare/plots` stay the measurement at commit `54b0739`. A same-host comparison of the two toolchains is one run of `compare/scripts/measure_same_host.py` after both are built. That script writes a fresh C++ series to `compare/data/cpp`, the Rust series to `rust/compare/data`, and `compare/data/paired.csv`. It does not modify `cpp/compare/data`. Rust speedup plots are `Rscript rust/compare/scripts/graphs.R`, which writes `rust/compare/plots`. The overlay and the Rust-time-over-C++-time plot are `Rscript compare/scripts/graphs_compare.R`, which writes `compare/plots`.
+Rust timings are `rust/compare/data`, written by `rust/compare/scripts/benchmark.py`. The C++ timings already in `cpp/compare/data` and the plots in `cpp/compare/plots` stay the measurement at commit `54b0739`. A same-host comparison of the two toolchains is one run of `compare/scripts/measure_same_host.py` after both are built. That script writes a fresh C++ series to `compare/data/cpp`, the Rust series to `rust/compare/data`, and `compare/data/paired.csv`. It does not modify `cpp/compare/data`. Rust speedup plots are `Rscript rust/compare/scripts/graphs.R`, which writes `rust/compare/plots`. The C++ versus Rust time and speedup charts are `Rscript compare/scripts/graphs_compare.R`, which writes `compare/plots/time.bar.png`, `compare/plots/time.line.png`, `compare/plots/speedup.bar.png`, and `compare/plots/speedup.line.png`. Speedup on those charts is C++ seconds divided by Rust seconds.
 ```
 
 - [ ] **Step 2: Record that Rust ships beside C++**
@@ -756,7 +775,7 @@ git commit -m "docs: describe the Rust solvers beside the C++ build"
 - Create: `rust/compare/data/benchmark-config.json`
 - Create: `compare/data/paired.csv`
 - Create: `rust/compare/plots/time.bar.png`, `rust/compare/plots/time.line.png`, `rust/compare/plots/speedup.bar.png`, `rust/compare/plots/speedup.line.png`
-- Create: `compare/plots/time.line.png`, `compare/plots/ratio.line.png`
+- Create: `compare/plots/time.bar.png`, `compare/plots/time.line.png`, `compare/plots/speedup.bar.png`, `compare/plots/speedup.line.png`
 
 **Interfaces:**
 - Consumes: release binaries from plans 1–4 and the C++ binaries built by the commands below
@@ -785,7 +804,7 @@ Rscript rust/compare/scripts/graphs.R
 Rscript compare/scripts/graphs_compare.R
 ```
 
-Expected: `measure_same_host.py` prints `all runs reproduced their reference output` twice (once from each `benchmark.py` invocation) and then `wrote compare/data/paired.csv`. Every `resultsAreCorrect` value in the eight comparison CSVs is `0`. Every `rustOverCpp` value is a number. `compare/data/cpp/benchmark-config.json` has `"toolchain": "c++"`. `rust/compare/data/benchmark-config.json` has `"toolchain": "rust"`. The four Rust PNGs and the two comparison PNGs exist and are non-empty. `graphs.R` for the Rust series prints `Wrote plots to` a path ending in `rust/compare/plots`.
+Expected: `measure_same_host.py` prints `all runs reproduced their reference output` twice (once from each `benchmark.py` invocation) and then `wrote compare/data/paired.csv`. Every `resultsAreCorrect` value in the eight comparison CSVs is `0`. Every `rustOverCpp` value is a number. `compare/data/cpp/benchmark-config.json` has `"toolchain": "c++"`. `rust/compare/data/benchmark-config.json` has `"toolchain": "rust"`. The four Rust PNGs and the four comparison PNGs exist and are non-empty. `graphs.R` for the Rust series prints `Wrote plots to` a path ending in `rust/compare/plots`.
 
 The three default instances at three repetitions, for both toolchains, is the whole measurement. Do not point either series at `cpp/compare/data`.
 

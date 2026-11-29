@@ -84,7 +84,7 @@ Created by plan 5:
 - `compare/scripts/measure_same_host.py`, `compare/scripts/test_measure_same_host.py`
 - `compare/scripts/graphs_compare.R`
 - `.github/workflows/benchmark-same-host.yml`
-- `rust/compare/data/**`, `rust/compare/plots/**`, `compare/data/cpp/**`, `compare/data/paired.csv`, `compare/plots/time.line.png`, `compare/plots/ratio.line.png` (produced by the measurement task)
+- `rust/compare/data/**`, `rust/compare/plots/**`, `compare/data/cpp/**`, `compare/data/paired.csv`, `compare/plots/time.{bar,line}.png`, `compare/plots/speedup.{bar,line}.png` (produced by the measurement task)
 
 Modified by plan 5:
 
