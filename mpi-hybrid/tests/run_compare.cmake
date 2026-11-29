@@ -19,6 +19,12 @@
 # trailing blank lines or spacing differences never cause spurious failures.
 
 function(run_solver np out_var)
+    # Open MPI 5 / PRRTE on current GitHub runners has fewer slots than these
+    # tests launch (np 3 and up). --oversubscribe alone still exits with
+    # prte-rmaps-base:alloc-error; the mapping policy has to allow it too.
+    # MPICH ignores these variables.
+    set(ENV{OMPI_MCA_rmaps_base_oversubscribe} "1")
+    set(ENV{PRTE_MCA_rmaps_default_mapping_policy} ":oversubscribe")
     set(cmd "${MPIEXEC}")
     if(OVERSUB)
         list(APPEND cmd "${OVERSUB}")
