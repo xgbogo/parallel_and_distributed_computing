@@ -242,6 +242,8 @@ fn launch(bin: &str, np: i32, input: &Path, threads: &str) -> std::process::Outp
         .arg(np.to_string())
         .arg(bin)
         .arg(input)
+        .env("OMPI_MCA_rmaps_base_oversubscribe", "1")
+        .env("PRTE_MCA_rmaps_default_mapping_policy", ":oversubscribe")
         .env("OMP_NUM_THREADS", threads)
         .output()
         .expect("spawn mpirun")
@@ -304,6 +306,8 @@ fn unset_thread_count_matches_one_thread() {
     let input = instances_dir().join("inst0.in");
     let unset = Command::new("timeout")
         .args(["60", "mpirun", "--oversubscribe", "-np", "2", hybrid(), input.to_str().unwrap()])
+        .env("OMPI_MCA_rmaps_base_oversubscribe", "1")
+        .env("PRTE_MCA_rmaps_default_mapping_policy", ":oversubscribe")
         .env_remove("OMP_NUM_THREADS")
         .output()
         .unwrap();
