@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["mf-core"]
+members = ["mf-core", "mf-serial"]
 
 [profile.release]
 opt-level = 3

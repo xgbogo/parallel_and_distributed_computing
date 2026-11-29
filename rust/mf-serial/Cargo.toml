@@ -1,0 +1,12 @@
+[package]
+name = "mf-serial"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "mf-serial"
+path = "src/main.rs"
+
+[dependencies]
+mf-core = { path = "../mf-core" }
