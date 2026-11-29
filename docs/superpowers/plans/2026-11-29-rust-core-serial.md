@@ -215,8 +215,11 @@ Expected: both generator tests PASS.
 
 - [ ] **Step 5: Commit**
 
+Append `rust/target/` to `.gitignore` if that line is absent.
+
 ```bash
-git add rust/Cargo.toml rust/rust-toolchain.toml rust/mf-core
+grep -qx 'rust/target/' .gitignore || printf '\nrust/target/\n' >> .gitignore
+git add rust/Cargo.toml rust/rust-toolchain.toml rust/mf-core .gitignore
 git commit -m "feat(rust): add a glibc TYPE_3 random generator"
 ```
 

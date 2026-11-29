@@ -2,7 +2,7 @@
 
 ## Goal
 
-Replace the four C++ solvers with Rust programs that keep the observable contract in `openspec/specs/`: the same instance files, the same recommendation text as `instances/*.out`, and the same four parallelism models (serial, shared-memory threads, pure MPI, MPI plus threads).
+Add four Rust programs beside the C++ solvers. The Rust programs keep the observable contract in `openspec/specs/`: the same instance files, the same recommendation text as `instances/*.out`, and the same four parallelism models (serial, shared-memory threads, pure MPI, MPI plus threads). The C++ sources, C++ tests, and the committed C++ plots stay.
 
 ## Current behaviour that the rewrite preserves
 
@@ -41,16 +41,16 @@ A non-zero `(u, i)` is owned by rank `block_owner(u) * Pc + block_owner(i)`. Ins
 
 ## Decisions
 
-1. The Rust workspace lives in `rust/`. The C++ sources stay until the cutover plan, so each earlier plan is testable against the existing `instances/*.out` files while the C++ solvers still build.
+1. The Rust workspace lives in `rust/`. The C++ sources, their CMake tests, their CI job, and the committed macOS plots stay. Each earlier Rust plan is testable against `instances/*.out` while both trees still build.
 2. Four binaries, four packages: `mf-serial`, `mf-threads`, `mf-mpi`, `mf-hybrid`. Each has its own tests and README. None depends on another variant's package.
 3. Shared, non-variant code lives in `mf-core`: the parser, the POSIX generator, serial initialisation, the serial gradient step, the full-matrix argmax, and the pure grid helpers (block bounds, nonzero assignment, slice init, local argmax). The parallel gradient steps do not live in `mf-core`. A change to the MPI step cannot change the serial step.
 4. `mf-threads` and the hybrid local step use `std::thread::scope` with a static contiguous split. Thread count comes from `OMP_NUM_THREADS` and defaults to 1 when the variable is unset, matching the hybrid C++ default. The pure MPI package does not read that variable and does not depend on a threading crate.
 5. MPI uses the `mpi` crate 0.8.2 (rsmpi) with default features off, linked to the system MPI. `MPI_Dims_create` is the one direct FFI call. Argmax reduction along a grid row is an all-gather of `(value, global item index)` pairs followed by the same strict-`>` / lower-index rule, because rsmpi 0.8.2 has no safe `MPI_MAXLOC` binding. Column 0 sends its recommendations to world rank 0 with point-to-point messages. Reorder stays off, so the sender for grid row `r` is world rank `r * Pc`.
-6. The parser accepts the same tokens as the serial C++ reader and applies the serial line-count rule to every variant: the number of entry lines must equal the declared count. A duplicate coordinate keeps every occurrence (each one contributes a gradient term) and uses the last value written for that coordinate as the residual target, which is what `A[u, i]` holds in `serial/src/updateLR.cpp`.
+6. The parser accepts the same tokens as the serial C++ reader and applies the serial line-count rule to every variant: the number of entry lines must equal the declared count. A duplicate coordinate keeps every occurrence (each one contributes a gradient term) and uses the last value written for that coordinate as the residual target, which is what `A[u, i]` holds in `serial/src/updateLR.cpp`. The seven files in `instances/` have no duplicate coordinates and no extra entry lines. On those files the C++ MPI reader, which keeps each occurrence's own value and ignores trailing lines, sees the same entries.
 7. No solver allocates a dense users-by-items prediction matrix except as a single user's row (serial and threads) or as the rank's own block `u_local * i_local` (MPI and hybrid). That block is the `U·I/P` term already documented in `mpi/README.md`.
 8. Workspace edition is 2021. The minimum compiler is 1.78, which is the MSRV of `mpi` 0.8.2. Release builds use `opt-level = 3`, thin LTO, and one codegen unit.
-9. Comparison CSV names stay `comparison.serial.csv`, `comparison.omp.csv`, `comparison.mpi.csv`, and `comparison.hybrid.csv` so `compare/scripts/graphs.R` keeps reading them. The `omp` file is the Rust thread solver. Committed plot numbers stay the C++ measurement recorded in `compare/data/benchmark-config.json` (commit `54b0739`, 10-core macOS). The cutover README says so. Replacing those numbers is a measurement on that class of machine, not a side effect of this rewrite.
-10. Course reports under `serial/report`, `omp/report`, `mpi/report`, and `mpi-hybrid/report` stay. They are the write-ups of the algorithm. The root README becomes the Rust build instructions.
+9. The committed files `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, and `compare/plots/{time,speedup}.{bar,line}.png` stay the C++ measurement at commit `54b0739` on the 10-core macOS host. A Rust-versus-C++ ratio is computed only from two series measured in one run on one machine. That run writes C++ timings to `compare/data/same-host/cpp/`, Rust timings to `compare/data/same-host/rust/`, and `compare/data/same-host/paired.csv` with `rustOverCpp` equal to Rust seconds divided by C++ seconds. Rust speedup plots, each Rust variant against Rust serial, go to `compare/plots/rust/`. The overlaid times and the ratio go to `compare/plots/same-host/`. Those new files are not compared with the macOS CSVs.
+10. Course reports under `serial/report`, `omp/report`, `mpi/report`, and `mpi-hybrid/report` stay. They are the write-ups of the algorithm and the original C++ measurements. The root README keeps the C++ build and adds the Rust build and the same-host measurement command.
 
 ## Approaches considered
 
@@ -137,9 +137,13 @@ For a `Pr` by `Pc` grid the rank holds:
 
 `u_local` is about `users / Pr` and `i_local` is about `items / Pc`. The prediction block is the large term on the committed instances. The hybrid step adds one private `dL` and `dR` per extra thread, each the size of the local factors. Rank 0 holds the full non-zero list only while it builds the scatter buffers, then drops it before the iteration loop.
 
-## Cutover
+## Beside the C++ solvers
 
-After all four binaries match the instance files, CI builds and tests the workspace instead of the C++ trees, the benchmark workflow builds the four Rust release binaries, and the C++ solver sources and their CMake tests are removed. Reports, instances, the Python benchmark, and the R plots stay.
+After all four binaries match the instance files, CI gains a Rust job and keeps the C++ matrix. A new workflow builds both toolchains and runs `compare/scripts/measure_same_host.py`. That script calls the existing `benchmark.py` twice, once per toolchain, with `OUT_DIR` pointed at the same-host directories and `TOOLCHAIN` set to `c++` or `rust`. It does not change `benchmark.py`'s default output directory, which remains `compare/data`.
+
+The same-host run uses `benchmark.py`'s defaults: the three large instances, three repetitions reduced to the minimum, worker counts capped at the machine's core count, and two threads per rank for hybrid. Both sides are checked against `instances/*.out`. A non-zero mismatch fails the run. `compare/scripts/graphs.R` reads `DATA_DIR` and `PLOTS_DIR` when those variables are set, and otherwise keeps writing the C++ plots from `compare/data`. `compare/scripts/graphs_compare.R` draws the overlay and the ratio from `paired.csv`.
+
+No plan deletes a C++ source, a CMake test, a course report, or a committed macOS plot.
 
 ## Plans
 
@@ -151,4 +155,4 @@ Implementation is split so each plan produces a runnable solver:
 - `docs/superpowers/plans/2026-11-29-rust-hybrid.md`
 - `docs/superpowers/plans/2026-11-29-rust-cutover.md`
 
-The overview of how those plans fit together is `docs/superpowers/plans/2026-11-29-rust-rewrite.md`.
+`2026-11-29-rust-cutover.md` adds the Rust CI job, the same-host measurement, and the new plots. It does not remove the C++ solvers. The overview of how those plans fit together is `docs/superpowers/plans/2026-11-29-rust-rewrite.md`.

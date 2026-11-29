@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the four C++ matrix-factorisation solvers with Rust programs that print the same recommendations as `instances/*.out`.
+**Goal:** Add four Rust matrix-factorisation solvers beside the C++ ones, with Rust tests and plots, and a same-host comparison of Rust and C++ wall-clock time.
 
 **Architecture:** A dependency-free `mf-core` crate holds the parser, the glibc `random()` generator, the serial gradient step, and (from the MPI plan onward) the pure grid helpers. Four binary crates implement serial execution, a static thread split, pure MPI, and MPI plus threads. Each binary is tested on its own against the shared instance files. The design is `docs/superpowers/specs/2026-11-29-rust-rewrite-design.md`.
 
@@ -17,12 +17,13 @@
 - The pure MPI binary does not read a thread-count variable and does not link a threading runtime.
 - The hybrid binary requests `MPI_THREAD_FUNNELED`, runs MPI calls on the main thread, and defaults to one thread per rank.
 - No MPI rank holds a dense copy of the full prediction matrix.
-- CSV filenames stay `comparison.{serial,omp,mpi,hybrid}.csv`.
-- Do not replace the committed comparison CSVs or plots from a machine other than the measurement host recorded in `compare/data/benchmark-config.json`.
+- Do not delete C++ sources, CMake tests, C++ CI jobs, course reports, or the committed macOS plots.
+- Do not modify `compare/data/comparison.{serial,omp,mpi,hybrid}.csv`, `compare/data/benchmark-config.json`, or `compare/plots/{time,speedup}.{bar,line}.png`.
+- A Rust-versus-C++ ratio uses only the two series from one `measure_same_host.py` run. `rustOverCpp` is Rust seconds divided by C++ seconds.
 
 ## Why this is five plans
 
-The rewrite produces four solvers that can be tested independently, plus a cutover that deletes the C++ sources. One plan would force a reviewer to accept the MPI decomposition and the serial parser in the same pass. The plans are ordered because later crates link `mf-core`.
+The rewrite produces four solvers that can be tested independently, plus a measurement plan that leaves the C++ tree in place. One plan would force a reviewer to accept the MPI decomposition and the serial parser in the same pass. The plans are ordered because later crates link `mf-core`.
 
 | Order | Plan | Delivers | Depends on |
 |---|---|---|---|
@@ -30,7 +31,7 @@ The rewrite produces four solvers that can be tested independently, plus a cutov
 | 2 | `2026-11-29-rust-threads.md` | `mf-threads` matches every `.out` at 1, 2, and 4 threads | plan 1 |
 | 3 | `2026-11-29-rust-mpi.md` | `mf-mpi` matches every `.out` at the C++ process counts | plan 1 |
 | 4 | `2026-11-29-rust-hybrid.md` | `mf-hybrid` matches every `.out`, and one thread matches `mf-mpi` | plans 2 and 3 |
-| 5 | `2026-11-29-rust-cutover.md` | CI, README, and benchmark build the Rust binaries; C++ solver sources are gone | plans 1–4 |
+| 5 | `2026-11-29-rust-cutover.md` | Rust CI job, Rust plots, and a same-host Rust-versus-C++ measurement; C++ stays | plans 1–4 |
 
 Plans 2 and 3 can proceed in either order after plan 1. Plan 4 needs both.
 
@@ -45,11 +46,13 @@ Plans 2 and 3 can proceed in either order after plan 1. Plan 4 needs both.
 | Initialisation deterministic and independent of parallelism | 1 (generator), 3 (slice init) |
 | Malformed instances fail without hanging | 1 (parser), 3 and 4 (abort every rank) |
 | Per-rank memory falls as processes are added; bound documented | 3 |
-| Each variant builds and tests from its own package | 1–4, checked again by 5 when a package is the only one removed from a mental build |
+| Each variant builds and tests from its own package | 1–4 |
 | Pure MPI has no thread runtime | 3 (`Cargo.toml` has no thread crate; binary ignores `OMP_NUM_THREADS`) |
 | Hybrid threads default to 1 and MPI stays on one thread | 4 |
 | Variants agree on the reference files, not on each other | 1–4 |
-| Benchmark command, correctness column, provenance | 5 (build change only; committed numbers stay labelled as the C++ measurement) |
+| C++ build, tests, and macOS plots stay | 5 |
+| Rust build and tests in CI | 5 |
+| Rust speedup plots and a same-host Rust-versus-C++ comparison, with provenance | 5 |
 
 ## File map
 
@@ -72,11 +75,19 @@ Created by plan 4:
 
 - `rust/mf-hybrid/Cargo.toml`, `rust/mf-hybrid/src/main.rs`, `rust/mf-hybrid/tests/instances.rs`, `rust/mf-hybrid/README.md`
 
+Created by plan 5:
+
+- `compare/scripts/measure_same_host.py`, `compare/scripts/test_measure_same_host.py`
+- `compare/scripts/graphs_compare.R`
+- `.github/workflows/benchmark-same-host.yml`
+- `compare/data/same-host/**`, `compare/plots/rust/**`, `compare/plots/same-host/**` (produced by the measurement task)
+
 Modified by plan 5:
 
-- `.github/workflows/tests.yml`, `.github/workflows/benchmark.yml`
+- `.github/workflows/tests.yml` (a Rust job is added; the C++ job stays)
 - `README.md`, `compare/scripts/benchmark.py`, `compare/scripts/graphs.R`
 - `openspec/specs/solver-variants/spec.md`
-- deletion of the C++ solver sources listed in the cutover plan
+
+`.github/workflows/benchmark.yml` stays. It still regenerates only the C++ dataset.
 
 The executable steps, with the test source and the implementation source, are in the five plan files named above. This file is the index and the coverage map. Do not implement from this file alone.
