@@ -7,12 +7,14 @@
 
 #include "matFact.h"
 
+static std::string instancePath(const std::string &fileName, const char *extension) {
+    return std::string(INSTANCES_DIR) + "/" + fileName + extension;
+}
+
 TEST(matFact, smallInstance) {
     std::string fileName = "inst0";
-    std::string instancesPath(std::getenv("TECNICO"));
-    instancesPath += "/distributed_and_parallel_computing/instances/";
-    std::string outputFileName = instancesPath + fileName + ".out";
-    std::string inputFileName = instancesPath + fileName + ".in";
+    std::string outputFileName = instancePath(fileName, ".out");
+    std::string inputFileName = instancePath(fileName, ".in");
 
     std::stringstream fileBuffer;
     std::string fileOutput;
@@ -38,10 +40,8 @@ TEST(matFact, smallInstance) {
 
 TEST(matFact, largeInstance) {
     std::string fileName = "inst30-40-10-2-10";
-    std::string instancesPath(std::getenv("TECNICO"));
-    instancesPath += "/distributed_and_parallel_computing/instances/";
-    std::string outputFileName = instancesPath + fileName + ".out";
-    std::string inputFileName = instancesPath + fileName + ".in";
+    std::string outputFileName = instancePath(fileName, ".out");
+    std::string inputFileName = instancePath(fileName, ".in");
 
     std::stringstream fileBuffer;
     std::string fileOutput;

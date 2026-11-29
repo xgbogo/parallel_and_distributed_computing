@@ -37,20 +37,20 @@ Environment overrides (all optional):
 """
 import csv, datetime, json, os, platform, subprocess, time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
 
 def env(key, default):
     return os.environ.get(key, default)
 
 
-SERIAL = env("SERIAL_BIN", "/tmp/mf_serial")
-OMP = env("OMP_BIN", "/tmp/mf_omp")
-MPI = env("MPI_BIN", "/tmp/mf_mpi")
-HYBRID = env("HYBRID_BIN", "/tmp/mf_mpi_hybrid")
+SERIAL = env("SERIAL_BIN", os.path.join(ROOT, "build", "mf_serial"))
+OMP = env("OMP_BIN", os.path.join(ROOT, "build", "mf_omp"))
+MPI = env("MPI_BIN", os.path.join(ROOT, "build", "mf_mpi"))
+HYBRID = env("HYBRID_BIN", os.path.join(ROOT, "build", "mf_mpi_hybrid"))
 MPIRUN = env("MPIRUN", "mpirun")
 INSTDIR = env("INSTANCES_DIR", os.path.join(ROOT, "instances"))
-OUTDIR = env("OUT_DIR", os.path.join(ROOT, "compare", "data"))
+OUTDIR = env("OUT_DIR", os.path.join(os.path.dirname(__file__), "..", "data"))
 REPS = int(env("REPS", "3"))
 HYBRID_THREADS = int(env("HYBRID_THREADS", "2"))
 NCPU = os.cpu_count() or 1

@@ -21,7 +21,7 @@ int main(int argc, char *argv[]) {
     }
     std::cout << "Got the directories" << std::endl;
 
-    std::ofstream logResultsSerial((repoPath + "/compare/data/" + "comparison.serial.csv").c_str());
+    std::ofstream logResultsSerial((repoPath + "/cpp/compare/data/" + "comparison.serial.csv").c_str());
     logResultsSerial << "fileName, ";
     logResultsSerial << "numberOfThreads, ";
     logResultsSerial << "resultsAreCorrect, ";
@@ -38,7 +38,7 @@ int main(int argc, char *argv[]) {
     logResultsSerial << std::endl;
     logResultsSerial.close();
 
-    std::ofstream logResultsOmp((repoPath + "/compare/data/" + "comparison.omp.csv").c_str());
+    std::ofstream logResultsOmp((repoPath + "/cpp/compare/data/" + "comparison.omp.csv").c_str());
     logResultsOmp << "fileName, ";
     logResultsOmp << "numberOfThreads, ";
     logResultsOmp << "resultsAreCorrect, ";
@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
     logResultsOmp << std::endl;
     logResultsOmp.close();
 
-    std::ofstream logResultsMpi((repoPath + "/compare/data/" + "comparison.mpi.csv").c_str());
+    std::ofstream logResultsMpi((repoPath + "/cpp/compare/data/" + "comparison.mpi.csv").c_str());
     logResultsMpi << "fileName, ";
     logResultsMpi << "numberOfThreads, ";
     logResultsMpi << "resultsAreCorrect, ";

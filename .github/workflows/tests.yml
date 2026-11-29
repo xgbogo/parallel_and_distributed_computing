@@ -27,35 +27,25 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake build-essential libgtest-dev libopenmpi-dev openmpi-bin
 
-      # The serial/omp GoogleTest suites read instances from
-      # $TECNICO/distributed_and_parallel_computing/instances/. Point that
-      # hard-coded path at this checkout via a symlink. (Both MPI variants use
-      # CTest with a relative instances path and need none of this.)
-      - name: Point GoogleTest suites at instances/
-        if: matrix.project != 'mpi' && matrix.project != 'mpi-hybrid'
-        run: |
-          ln -sfn "$GITHUB_WORKSPACE" "$RUNNER_TEMP/distributed_and_parallel_computing"
-          echo "TECNICO=$RUNNER_TEMP" >> "$GITHUB_ENV"
-
       - name: Configure
         run: |
           case "${{ matrix.project }}" in
             mpi|mpi-hybrid)
-            cmake -S ${{ matrix.project }} -B ${{ matrix.project }}/build \
+            cmake -S cpp/${{ matrix.project }} -B cpp/${{ matrix.project }}/build \
               -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=mpicxx
             ;;
             *)
             # -pthread: the suites link GoogleTest via the legacy
             # ${GTEST_LIBRARIES} variable, which does not carry the pthread
             # dependency that libgtest needs on Linux.
-            cmake -S ${{ matrix.project }} -B ${{ matrix.project }}/build \
+            cmake -S cpp/${{ matrix.project }} -B cpp/${{ matrix.project }}/build \
               -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-pthread
             ;;
           esac
 
       - name: Build
-        run: cmake --build ${{ matrix.project }}/build --parallel
+        run: cmake --build cpp/${{ matrix.project }}/build --parallel
 
       - name: Test
-        working-directory: ${{ matrix.project }}/build
+        working-directory: cpp/${{ matrix.project }}/build
         run: ctest --output-on-failure

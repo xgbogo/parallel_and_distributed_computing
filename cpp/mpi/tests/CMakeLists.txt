@@ -11,7 +11,7 @@
 
 find_package(MPI REQUIRED)
 
-set(INSTANCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../instances")
+set(INSTANCES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../instances")
 set(DRIVER "${CMAKE_CURRENT_SOURCE_DIR}/run_compare.cmake")
 
 # Oversubscribe when the launcher is Open MPI, so tests asking for more ranks

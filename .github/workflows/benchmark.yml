@@ -1,7 +1,7 @@
 name: benchmark
 
 # Re-measures serial / OpenMP / MPI / hybrid wall-clock time, rewrites
-# compare/data/comparison.*.csv, and regenerates compare/plots/*.png.
+# cpp/compare/data/comparison.*.csv, and regenerates cpp/compare/plots/*.png.
 #
 # NOTE: GitHub-hosted runners have shared, variable vCPUs, so the absolute times
 # and speedups produced here are indicative only — not a substitute for a
@@ -44,10 +44,10 @@ jobs:
       - name: Build serial, omp, mpi (-O3)
         run: |
           mkdir -p build
-          g++ -O3 -std=c++11 -fopenmp serial/src/*.cpp -o build/mf_serial
-          g++ -O3 -std=c++11 -fopenmp omp/src/*.cpp    -o build/mf_omp
-          mpicxx -O3 -std=c++11 mpi/matFact.cpp mpi/src/*.cpp -o build/mf_mpi
-          mpicxx -O3 -std=c++11 -fopenmp mpi-hybrid/matFact.cpp mpi-hybrid/src/*.cpp \
+          g++ -O3 -std=c++11 -fopenmp cpp/serial/src/*.cpp -o build/mf_serial
+          g++ -O3 -std=c++11 -fopenmp cpp/omp/src/*.cpp    -o build/mf_omp
+          mpicxx -O3 -std=c++11 cpp/mpi/matFact.cpp cpp/mpi/src/*.cpp -o build/mf_mpi
+          mpicxx -O3 -std=c++11 -fopenmp cpp/mpi-hybrid/matFact.cpp cpp/mpi-hybrid/src/*.cpp \
             -o build/mf_mpi_hybrid
 
       - name: Run benchmark
@@ -57,14 +57,14 @@ jobs:
           MPI_BIN: ${{ github.workspace }}/build/mf_mpi
           HYBRID_BIN: ${{ github.workspace }}/build/mf_mpi_hybrid
           REPS: ${{ github.event.inputs.reps || '3' }}
-        run: python3 compare/scripts/benchmark.py
+        run: python3 cpp/compare/scripts/benchmark.py
 
       # always(): benchmark.py writes the CSVs recording any mismatch and *then* exits
       # non-zero, so without this the one run whose evidence matters most is the one
       # whose evidence is discarded.
       - name: Regenerate plots
         if: always()
-        run: Rscript compare/scripts/graphs.R
+        run: Rscript cpp/compare/scripts/graphs.R
 
       - name: Upload results as artifact
         if: always()
@@ -72,24 +72,24 @@ jobs:
         with:
           name: benchmark-results
           path: |
-            compare/data/comparison.*.csv
-            compare/data/benchmark-config.json
-            compare/plots/*.png
+            cpp/compare/data/comparison.*.csv
+            cpp/compare/data/benchmark-config.json
+            cpp/compare/plots/*.png
 
       - name: Commit updated benchmark
         if: ${{ github.event.inputs.commit == 'true' }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add compare/data/comparison.serial.csv \
-                  compare/data/comparison.omp.csv \
-                  compare/data/comparison.mpi.csv \
-                  compare/data/comparison.hybrid.csv \
-                  compare/data/benchmark-config.json \
-                  compare/plots/speedup.bar.png \
-                  compare/plots/speedup.line.png \
-                  compare/plots/time.bar.png \
-                  compare/plots/time.line.png
+          git add cpp/compare/data/comparison.serial.csv \
+                  cpp/compare/data/comparison.omp.csv \
+                  cpp/compare/data/comparison.mpi.csv \
+                  cpp/compare/data/comparison.hybrid.csv \
+                  cpp/compare/data/benchmark-config.json \
+                  cpp/compare/plots/speedup.bar.png \
+                  cpp/compare/plots/speedup.line.png \
+                  cpp/compare/plots/time.bar.png \
+                  cpp/compare/plots/time.line.png
           if git diff --cached --quiet; then
             echo "No benchmark changes to commit."
           else

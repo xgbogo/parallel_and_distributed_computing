@@ -5,6 +5,7 @@ file(GLOB_RECURSE TEST_SOURCES LIST_DIRECTORIES false *.h *.cpp)
 set(SOURCES ${TEST_SOURCES})
 
 add_executable(${BINARY} ${TEST_SOURCES})
+target_compile_definitions(${BINARY} PRIVATE "INSTANCES_DIR=\"${CMAKE_SOURCE_DIR}/../../instances\"")
 add_test(NAME ${BINARY} COMMAND ${BINARY})
 
 find_package(OpenMP REQUIRED)
