@@ -28,6 +28,8 @@ compare/compare
 
 matFact-*
 
+__pycache__/
+
 .claude/worktrees/
 .claude/settings.local.json
 rust/target/

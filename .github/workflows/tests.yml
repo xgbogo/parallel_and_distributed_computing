@@ -49,3 +49,23 @@ jobs:
       - name: Test
         working-directory: cpp/${{ matrix.project }}/build
         run: ctest --output-on-failure
+
+  rust:
+    name: rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MPI and bindgen dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libopenmpi-dev openmpi-bin libclang-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Pairing script
+        run: python3 compare/scripts/test_measure_same_host.py
+
+      - name: Test
+        run: cargo test --manifest-path rust/Cargo.toml --workspace --release -- --nocapture

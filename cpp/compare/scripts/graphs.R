@@ -5,8 +5,10 @@ library("ggplot2")
 args <- commandArgs(trailingOnly = FALSE)
 fileArg <- sub("^--file=", "", args[grep("^--file=", args)])
 scriptDir <- if (length(fileArg) > 0) dirname(normalizePath(fileArg)) else getwd()
-dataDir  <- normalizePath(file.path(scriptDir, "..", "data"))
-plotsDir <- file.path(scriptDir, "..", "plots")
+dataDirEnv <- Sys.getenv("DATA_DIR", unset = "")
+plotsDirEnv <- Sys.getenv("PLOTS_DIR", unset = "")
+dataDir <- if (!nzchar(dataDirEnv)) normalizePath(file.path(scriptDir, "..", "data")) else normalizePath(dataDirEnv)
+plotsDir <- if (!nzchar(plotsDirEnv)) file.path(scriptDir, "..", "plots") else plotsDirEnv
 dir.create(plotsDir, showWarnings = FALSE, recursive = TRUE)
 
 # The project's four deliverables. "mpi" is pure MPI scaled by process count;

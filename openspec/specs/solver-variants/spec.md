@@ -133,3 +133,27 @@ and run it, and how it differs from the sibling variants.
 - **WHEN** guidance concerns a mechanism only one variant has
 - **THEN** that guidance appears in that variant's documentation and not in a variant
   that lacks the mechanism
+
+### Requirement: Rust solvers ship beside the C++ solvers
+
+The repository SHALL keep the C++ solver sources, their tests, and the committed C++ plots, and SHALL also ship a Rust workspace under `rust/` that meets the same recommendation contract.
+
+#### Scenario: C++ tests still run
+
+- **WHEN** the C++ CI job runs
+- **THEN** it builds and tests `cpp/serial`, `cpp/omp`, `cpp/mpi`, and `cpp/mpi-hybrid`
+
+#### Scenario: Rust tests run on their own
+
+- **WHEN** the Rust CI job runs
+- **THEN** it tests the workspace under `rust/` and does not compile the C++ solvers
+
+#### Scenario: Three compare trees
+
+- **WHEN** the repository layout is inspected
+- **THEN** `cpp/compare` holds the C++ benchmark and the committed macOS measurement, `rust/compare` holds the Rust benchmark and its speedup plots, and `compare/` holds only the same-host C++ versus Rust comparison
+
+#### Scenario: Shared code is not a variant crate
+
+- **WHEN** one of `mf-serial`, `mf-threads`, `mf-mpi`, or `mf-hybrid` is removed from the workspace
+- **THEN** the other three still build against `mf-core`, and none of them depends on another variant crate

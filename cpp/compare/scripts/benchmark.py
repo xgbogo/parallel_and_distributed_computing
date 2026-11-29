@@ -50,7 +50,7 @@ MPI = env("MPI_BIN", os.path.join(ROOT, "build", "mf_mpi"))
 HYBRID = env("HYBRID_BIN", os.path.join(ROOT, "build", "mf_mpi_hybrid"))
 MPIRUN = env("MPIRUN", "mpirun")
 INSTDIR = env("INSTANCES_DIR", os.path.join(ROOT, "instances"))
-OUTDIR = env("OUT_DIR", os.path.join(os.path.dirname(__file__), "..", "data"))
+OUTDIR = env("OUT_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data")))
 REPS = int(env("REPS", "3"))
 HYBRID_THREADS = int(env("HYBRID_THREADS", "2"))
 NCPU = os.cpu_count() or 1
@@ -136,6 +136,23 @@ def describe(cmd):
 
 def write_config(bad_total):
     """Record what produced this dataset, next to the dataset itself."""
+    toolchain = env("TOOLCHAIN", "c++")
+    if toolchain == "rust":
+        variants = {
+            "serial": "Rust mf-serial, one thread",
+            "omp": "Rust mf-threads, numberOfThreads is threads",
+            "mpi": "Rust mf-mpi, numberOfThreads is processes",
+            "hybrid": "Rust mf-hybrid, numberOfThreads is processes at "
+                      "%d thread(s) per rank" % HYBRID_THREADS,
+        }
+    else:
+        variants = {
+            "serial": "sequential baseline",
+            "omp": "OpenMP, numberOfThreads is threads",
+            "mpi": "pure MPI, numberOfThreads is processes",
+            "hybrid": "MPI+OpenMP, numberOfThreads is processes at "
+                      "%d thread(s) per rank" % HYBRID_THREADS,
+        }
     cfg = {
         "measuredAt": datetime.datetime.now(datetime.timezone.utc)
                               .strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -155,13 +172,8 @@ def write_config(bad_total):
                   "other phase columns are not measured",
         "correctness": "every timed run compared against the instance .out file; "
                        "resultsAreCorrect is the number of differing recommendations",
-        "variants": {
-            "serial": "sequential baseline",
-            "omp": "OpenMP, numberOfThreads is threads",
-            "mpi": "pure MPI, numberOfThreads is processes",
-            "hybrid": "MPI+OpenMP, numberOfThreads is processes at "
-                      "%d thread(s) per rank" % HYBRID_THREADS,
-        },
+        "toolchain": toolchain,
+        "variants": variants,
         "totalMismatches": bad_total,
         "mpirun": describe([MPIRUN, "--version"]),
         "commit": describe(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"]),
