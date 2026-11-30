@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["mf-core", "mf-serial", "mf-threads", "mf-mpi", "mf-hybrid"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

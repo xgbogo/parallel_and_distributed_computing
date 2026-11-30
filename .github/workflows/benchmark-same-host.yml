@@ -1,0 +1,78 @@
+name: benchmark-same-host
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit the same-host CSVs and plots
+        type: boolean
+        default: false
+      reps:
+        description: Repetitions per measurement (minimum is kept)
+        type: string
+        default: "3"
+
+permissions:
+  contents: write
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libopenmpi-dev openmpi-bin \
+            libclang-dev pkg-config r-base-core r-cran-ggplot2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build C++ and Rust solvers
+        run: |
+          mkdir -p build
+          g++ -O3 -std=c++11 -fopenmp cpp/serial/src/*.cpp -o build/mf_serial
+          g++ -O3 -std=c++11 -fopenmp cpp/omp/src/*.cpp -o build/mf_omp
+          mpicxx -O3 -std=c++11 cpp/mpi/matFact.cpp cpp/mpi/src/*.cpp -o build/mf_mpi
+          mpicxx -O3 -std=c++11 -fopenmp cpp/mpi-hybrid/matFact.cpp cpp/mpi-hybrid/src/*.cpp \
+            -o build/mf_mpi_hybrid
+          cargo build --release --manifest-path rust/Cargo.toml --workspace
+
+      - name: Measure both toolchains
+        env:
+          REPS: ${{ github.event.inputs.reps || '3' }}
+        run: python3 compare/scripts/measure_same_host.py
+
+      - name: Plot Rust and the comparison
+        if: always()
+        run: |
+          DATA_DIR=rust/compare/data PLOTS_DIR=rust/compare/plots \
+            Rscript rust/compare/scripts/graphs.R
+          Rscript compare/scripts/graphs_compare.R
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: same-host-benchmark
+          path: |
+            compare/data/cpp/**
+            compare/data/paired.csv
+            rust/compare/data/**
+            rust/compare/plots/**
+            compare/plots/**
+
+      - name: Commit same-host results
+        if: ${{ github.event.inputs.commit == 'true' }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add compare/data rust/compare/data rust/compare/plots compare/plots
+          if git diff --cached --quiet; then
+            echo "No same-host benchmark changes to commit."
+          else
+            git commit -m "Update same-host Rust and C++ benchmark [skip ci]"
+            git push
+          fi

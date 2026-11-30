@@ -1,0 +1,12 @@
+[package]
+name = "mf-threads"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+mf-core = { path = "../mf-core" }
+
+[[bin]]
+name = "mf-threads"
+path = "src/main.rs"

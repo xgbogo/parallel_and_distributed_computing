@@ -1,0 +1,13 @@
+[package]
+name = "mf-hybrid"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "mf-hybrid"
+path = "src/main.rs"
+
+[dependencies]
+mf-core = { path = "../mf-core" }
+mpi = { version = "0.8.2", default-features = false }

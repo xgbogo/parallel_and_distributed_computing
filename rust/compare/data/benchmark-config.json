@@ -1,0 +1,38 @@
+{
+  "measuredAt": "2026-11-30T13:49:29Z",
+  "machine": {
+    "platform": "Linux-6.12.113+-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "cores": 4
+  },
+  "instances": [
+    "inst1000-1000-100-2-30",
+    "inst500-500-20-2-100",
+    "inst200-10000-50-100-300"
+  ],
+  "workerCounts": [
+    1,
+    2,
+    4
+  ],
+  "hybridProcessCounts": [
+    1,
+    2
+  ],
+  "hybridThreadsPerRank": 2,
+  "hybridBinding": "--bind-to none (threads would otherwise share one core)",
+  "repetitions": 3,
+  "reduction": "minimum of 3 repetitions",
+  "timing": "end-to-end wall clock, recorded in the loop column; other phase columns are not measured",
+  "correctness": "every timed run compared against the instance .out file; resultsAreCorrect is the number of differing recommendations",
+  "toolchain": "rust",
+  "variants": {
+    "serial": "Rust mf-serial, one thread",
+    "omp": "Rust mf-threads, numberOfThreads is threads",
+    "mpi": "Rust mf-mpi, numberOfThreads is processes",
+    "hybrid": "Rust mf-hybrid, numberOfThreads is processes at 2 thread(s) per rank"
+  },
+  "totalMismatches": 0,
+  "mpirun": "mpirun (Open MPI) 4.1.6",
+  "commit": "043ad70"
+}

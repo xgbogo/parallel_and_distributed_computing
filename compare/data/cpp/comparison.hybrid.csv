@@ -1,0 +1,7 @@
+fileName,numberOfThreads,resultsAreCorrect,numberOfUsers,numberOfItems,numberOfFeatures,numberOfNonZeroElements,numberOfIterations,readInput,initialLR,loop,finalFiltering,total
+../instances/inst1000-1000-100-2-30.in,1,0,1000,1000,100,15642,1000,0,0,1.8926,0,1.8926
+../instances/inst1000-1000-100-2-30.in,2,0,1000,1000,100,15642,1000,0,0,1.3201,0,1.3201
+../instances/inst500-500-20-2-100.in,1,0,500,500,20,25328,10000,0,0,3.487,0,3.487
+../instances/inst500-500-20-2-100.in,2,0,500,500,20,25328,10000,0,0,2.3063,0,2.3063
+../instances/inst200-10000-50-100-300.in,1,0,200,10000,50,39819,1000,0,0,5.8696,0,5.8696
+../instances/inst200-10000-50-100-300.in,2,0,200,10000,50,39819,1000,0,0,4.3919,0,4.3919
