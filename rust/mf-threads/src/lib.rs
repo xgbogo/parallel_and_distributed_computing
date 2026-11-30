@@ -1,3 +1,3 @@
 mod step;
 
-pub use step::gradient_step_threaded;
+pub use step::{factorise, gradient_step_threaded};

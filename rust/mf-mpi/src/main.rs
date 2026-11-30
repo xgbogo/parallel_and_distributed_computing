@@ -1,4 +1,3 @@
-
 use mpi::collective::{CommunicatorCollectives, SystemOperation};
 use mpi::topology::Communicator;
 use mpi::traits::*;
@@ -16,13 +15,22 @@ fn dims_create(nprocs: i32) -> (i32, i32) {
     (dims[0], dims[1])
 }
 
-fn scatter_doubles<C>(comm: &C, send: Option<&[f64]>, counts: &[Count], displs: &[Count], recv_len: usize) -> Vec<f64>
+fn scatter_doubles<C>(
+    comm: &C,
+    send: Option<&[f64]>,
+    counts: &[Count],
+    displs: &[Count],
+    recv_len: usize,
+) -> Vec<f64>
 where
     C: Communicator,
 {
     let root = comm.process_at_rank(0);
     let mut recv = vec![0.0; recv_len];
-    if recv_len == 0 && send.map(|buf| buf.is_empty()).unwrap_or(true) && counts.iter().all(|count| *count == 0) {
+    if recv_len == 0
+        && send.map(|buf| buf.is_empty()).unwrap_or(true)
+        && counts.iter().all(|count| *count == 0)
+    {
         return recv;
     }
     if comm.rank() == 0 {
@@ -35,13 +43,22 @@ where
     recv
 }
 
-fn scatter_ints<C>(comm: &C, send: Option<&[i32]>, counts: &[Count], displs: &[Count], recv_len: usize) -> Vec<i32>
+fn scatter_ints<C>(
+    comm: &C,
+    send: Option<&[i32]>,
+    counts: &[Count],
+    displs: &[Count],
+    recv_len: usize,
+) -> Vec<i32>
 where
     C: Communicator,
 {
     let root = comm.process_at_rank(0);
     let mut recv = vec![0; recv_len];
-    if recv_len == 0 && send.map(|buf| buf.is_empty()).unwrap_or(true) && counts.iter().all(|count| *count == 0) {
+    if recv_len == 0
+        && send.map(|buf| buf.is_empty()).unwrap_or(true)
+        && counts.iter().all(|count| *count == 0)
+    {
         return recv;
     }
     if comm.rank() == 0 {
@@ -54,16 +71,15 @@ where
     recv
 }
 
-fn allreduce_sum<C>(comm: &C, values: &[f64]) -> Vec<f64>
+fn reduce_gradient<'a, C>(comm: &C, values: &'a mut [f64], scratch: &'a mut [f64]) -> &'a [f64]
 where
-    C: CommunicatorCollectives,
+    C: CommunicatorCollectives + Communicator,
 {
-    if values.is_empty() {
-        return Vec::new();
+    if values.is_empty() || comm.size() == 1 {
+        return values;
     }
-    let mut summed = vec![0.0; values.len()];
-    comm.all_reduce_into(values, &mut summed[..], SystemOperation::sum());
-    summed
+    comm.all_reduce_into(&values[..], scratch, SystemOperation::sum());
+    scratch
 }
 
 fn main() {
@@ -131,7 +147,15 @@ fn main() {
     let items = header[3];
 
     let packed = if rank == 0 {
-        Some(assign_nonzeros(users, items, pr, pc, &global_user, &global_item, &global_value))
+        Some(assign_nonzeros(
+            users,
+            items,
+            pr,
+            pc,
+            &global_user,
+            &global_item,
+            &global_value,
+        ))
     } else {
         None
     };
@@ -216,8 +240,13 @@ fn main() {
 
     let l_len = cell.u_local as usize * features as usize;
     let r_len = features as usize * cell.i_local as usize;
+    let mut dl = vec![0.0; l_len];
+    let mut dr = vec![0.0; r_len];
+    let mut dl_sum = vec![0.0; l_len];
+    let mut dr_sum = vec![0.0; r_len];
     for _ in 0..iterations {
-        let (mut dl, mut dr) = (vec![0.0; l_len], vec![0.0; r_len]);
+        dl.fill(0.0);
+        dr.fill(0.0);
         if l_len > 0 && r_len > 0 {
             let i_local = cell.i_local as usize;
             let features_us = features as usize;
@@ -238,13 +267,13 @@ fn main() {
                 }
             }
         }
-        dl = allreduce_sum(&row_comm, &dl);
-        dr = allreduce_sum(&col_comm, &dr);
+        let dl_total = reduce_gradient(&row_comm, &mut dl, &mut dl_sum);
+        let dr_total = reduce_gradient(&col_comm, &mut dr, &mut dr_sum);
         for index in 0..factors.l.len() {
-            factors.l[index] += dl[index];
+            factors.l[index] += dl_total[index];
         }
         for index in 0..factors.r.len() {
-            factors.r[index] += dr[index];
+            factors.r[index] += dr_total[index];
         }
     }
 

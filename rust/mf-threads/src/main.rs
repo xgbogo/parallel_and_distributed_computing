@@ -2,7 +2,7 @@ use std::env;
 use std::process::ExitCode;
 
 use mf_core::{format_recommendations, initial_factors, load_instance, recommend};
-use mf_threads::gradient_step_threaded;
+use mf_threads::factorise;
 
 fn thread_count() -> Result<usize, &'static str> {
     match env::var("OMP_NUM_THREADS") {
@@ -38,9 +38,7 @@ fn main() -> ExitCode {
         }
     };
     let mut factors = initial_factors(instance.users, instance.items, instance.features);
-    for _ in 0..instance.iterations {
-        gradient_step_threaded(&instance, &mut factors, threads);
-    }
+    factorise(&instance, &mut factors, threads);
     print!(
         "{}",
         format_recommendations(&recommend(&instance, &factors))
